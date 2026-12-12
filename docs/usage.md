@@ -1667,8 +1667,8 @@ thickness, as the list shows it), its material, its number and sheet in the cutt
 part, length across: its banded edges thick (named too, `chants Lo1`) and an arrow along the
 length when it has a grain. The labels follow the cutting diagrams sheet by sheet, so a
 sheet's parts come off it in label order; boards on no sheet come last, marked "acheté à la
-longueur" (worktops) or "hors panneau" (too big). A board with a note says so in a word
-(`entaillé`, `rainuré`, `à entures`). A long name is set smaller, down to 7 pt,
+longueur" (worktops) or "hors panneau" (too big). A board with a note says so after its
+material (`Chêne · entaillé`; `rainuré`, `à entures`, `cale de roulette`). A long name is set smaller, down to 7 pt,
 then cut short with `...`.
 
 ### DXF

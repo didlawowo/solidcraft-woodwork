@@ -301,7 +301,8 @@ fn a_notched_side_says_so() {
     boards["parts"][0]["note"] = json!(crate::cutlist::NOTCHED);
     let text = String::from_utf8_lossy(&labels::render(&boards)).to_string();
     assert!(
-        text.contains("(n\u{fffd} 1, panneau 1 sur 1, entaill\u{fffd})"),
+        text.contains("(n\u{fffd} 1, panneau 1 sur 1)")
+            && text.contains(" \u{fffd} entaill\u{fffd})"),
         "{text}"
     );
 }
@@ -359,7 +360,15 @@ fn the_french_of_the_cut_list_s_own_words() {
     assert_eq!(fr::material("Oak"), "Chêne");
     assert_eq!(fr::material("Oak veneer"), "Oak veneer");
     assert_eq!(fr::sized("Birch plywood 18"), "Contreplaqué bouleau 18");
-    assert_eq!(fr::sized("Softwood timber 48x98"), "Résineux 48x98");
+    assert_eq!(fr::sized("Timber 48x98"), "Résineux 48x98");
+    assert_eq!(fr::sized("Banding"), "Chant");
+    assert_eq!(fr::sized("Spruce 15x15"), "Spruce 15x15");
+    assert_eq!(fr::mark(NOTCHED), "entaillé");
+    assert_eq!(
+        fr::mark(&format!("{NOTCHED}; {GROOVED}")),
+        "entaillé, rainuré"
+    );
+    assert_eq!(fr::mark("caster block"), "cale de roulette");
     assert_eq!(fr::sized("Oak veneer 18"), "Oak veneer 18");
     // hardware: whole words, then the words inside, a round part's material last
     assert_eq!(

@@ -35,17 +35,17 @@ pub(crate) fn material(name: &str) -> String {
     }
 }
 
-/// A line that starts with one of Woodwork's materials and its size (`Birch plywood 18`,
-/// `Softwood timber 48x98`): the material in French, the size as it is.
+/// A cost line that names one of Woodwork's materials, alone (`Banding`) or with its size
+/// (`Birch plywood 18`, `Timber 48x98`, Woodwork's own timber): the material in French, the
+/// size as it is.
 pub(crate) fn sized(line: &str) -> String {
-    for (en, fr) in MATERIALS {
+    let timber = [("Timber", "Résineux")];
+    for (en, fr) in MATERIALS.iter().chain(timber.iter()) {
         let Some(rest) = line.strip_prefix(en) else {
             continue;
         };
-        if rest
-            .strip_prefix(' ')
-            .is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit()))
-        {
+        let digit = |r: &str| r.starts_with(|c: char| c.is_ascii_digit());
+        if rest.is_empty() || rest.strip_prefix(' ').is_some_and(digit) {
             return format!("{fr}{rest}");
         }
     }
@@ -145,16 +145,21 @@ pub(crate) fn note(text: &str) -> String {
     out.replace("; ", " ; ")
 }
 
-/// A board's note in a word, for its label: `entaillé`, `rainuré`, `à entures`.
-pub(crate) fn mark(text: &str) -> &'static str {
-    if text.contains(crate::cutlist::NOTCHED) {
-        "entaillé"
-    } else if text.contains(crate::cutlist::GROOVED) {
-        "rainuré"
-    } else if text.contains(crate::cutlist::FINGERED) {
-        "à entures"
-    } else {
-        "voir la fiche"
+/// A board's notes in a word each, for its label: `entaillé`, `entaillé, rainuré`.
+pub(crate) fn mark(text: &str) -> String {
+    let words = [
+        (crate::cutlist::NOTCHED, "entaillé"),
+        (crate::cutlist::GROOVED, "rainuré"),
+        (crate::cutlist::FINGERED, "à entures"),
+        ("caster block", "cale de roulette"),
+    ];
+    let found: Vec<&str> = (words.iter())
+        .filter(|(en, _)| text.contains(en))
+        .map(|(_, fr)| *fr)
+        .collect();
+    match found.is_empty() {
+        true => "voir la fiche".into(),
+        false => found.join(", "),
     }
 }
 

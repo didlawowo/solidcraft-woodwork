@@ -106,15 +106,16 @@ pub fn render(list: &Value) -> Vec<u8> {
             "" => "Sans matériau".to_string(),
             m => fr::material(m),
         };
+        // the note on the material's line, clear of the sketch: `Chêne · entaillé`
+        let material = match row["note"].as_str() {
+            Some(note) => format!("{material} · {}", fr::mark(note)),
+            None => material,
+        };
         let (size, material) = fit(&material, 8.5, room);
         doc.text(x, top - 36.0, size, false, INK, &material);
         let bottom = top - LH + 2.0 * PAD;
-        let cut = match row["note"].as_str() {
-            Some(note) => format!("{cut}, {}", fr::mark(note)),
-            None => cut.clone(),
-        };
         // clear of the part's sketch at the right of the label
-        let (size, cut) = fit(&cut, 8.5, room - 66.0);
+        let (size, cut) = fit(cut, 8.5, room - 66.0);
         doc.text(x, bottom, size, false, GREY, &cut);
         part(&mut doc, x, bottom, room, row);
     }
