@@ -1028,6 +1028,21 @@ pub fn sheet_sizes(text: &str) -> Result<Vec<(String, [f64; 2])>, String> {
 /// `_left_out` holds the names of the bodies the list leaves out (the ones that are not
 /// Woodwork's own, #340): the reply names them, and a design with none of Woodwork's own
 /// bodies has no boards to list, so the reply is empty rather than a refusal.
+/// SolidCraft's default body name, `Body1` or `Body1 (2)`: the board was never named.
+pub fn default_name(name: &str) -> bool {
+    let base = match name.rsplit_once(" (") {
+        Some((base, n))
+            if n.strip_suffix(')')
+                .is_some_and(|d| d.parse::<u32>().is_ok()) =>
+        {
+            base
+        }
+        _ => name,
+    };
+    base.strip_prefix("Body")
+        .is_some_and(|d| d.bytes().all(|c| c.is_ascii_digit()))
+}
+
 pub fn cutlist(
     measure: &Value,
     local: &BTreeMap<String, [f64; 3]>,
@@ -1449,6 +1464,12 @@ Worktop stock,Thickness (mm),Length (mm),Count
     let no_material: Vec<&str> = (params["_no_material"].as_array().into_iter().flatten())
         .filter_map(|name| name.as_str())
         .collect();
+    // The listed boards still under SolidCraft's default name (`Body1`, `Body1 (2)`): the label
+    // and the cutting diagram name them, so a default name cannot be found in the shop.
+    let unnamed: Vec<&str> = (bodies.iter())
+        .filter_map(|b| b["name"].as_str())
+        .filter(|name| default_name(name))
+        .collect();
     // What the list does not lay out or cannot split heads the CSV, as it heads the PDF, so
     // that it is not missed.
     let mut head = String::new();
@@ -1497,6 +1518,7 @@ Worktop stock,Thickness (mm),Length (mm),Count
         "oversize": oversize,
         "hollow": hollow,
         "no_material": no_material,
+        "unnamed": unnamed,
         "unused_sheet_sizes": unused,
         "worktops": worktops,
         "banding": banding,
@@ -1522,6 +1544,13 @@ Worktop stock,Thickness (mm),Length (mm),Count
             "{} with no material, not in the cut list: give the real boards among them a material (Woodwork Material) to list them: {}",
             plural(no_material.len(), "part", "parts"),
             crate::some_names(&no_material, 200)
+        ));
+    }
+    if !unnamed.is_empty() {
+        said.push(format!(
+            "{} still under the default name, hard to find on the labels: rename them (body.rename): {}",
+            plural(unnamed.len(), "part", "parts"),
+            crate::some_names(&unnamed, 120)
         ));
     }
     if !hollow.is_empty() {

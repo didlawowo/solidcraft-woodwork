@@ -1649,3 +1649,28 @@ fn a_board_with_no_material_is_named_apart_from_the_bodies_left_out() {
     // the bodies left out name the stand-in, not the boards again
     assert_eq!(message.matches("Shelf").count(), 1, "{message}");
 }
+
+#[test]
+fn a_board_under_the_default_name_is_named() {
+    assert!(default_name("Body1") && default_name("Body1 (2)") && default_name("Body"));
+    assert!(
+        !default_name("caisson-dessus") && !default_name("Body side") && !default_name("Side (2)")
+    );
+    let board = json!({"name": "Body1 (2)", "material": "Épicéa 3 plis", "volume_mm3": 19.0 * 600.0 * 800.0,
+        "bbox": {"min": [0, 0, 0], "max": [19.0, 600.0, 800.0]}});
+    let list = cutlist(
+        &json!({"bodies": [board]}),
+        &BTreeMap::new(),
+        false,
+        &json!({}),
+    )
+    .unwrap();
+    assert_eq!(list["unnamed"], json!(["Body1 (2)"]));
+    assert!(
+        list["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("1 part still under the default name"),
+        "{list}"
+    );
+}
