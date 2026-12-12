@@ -135,7 +135,7 @@ def test_saved_as_a_file(approval):
         assert all(p["part"] != "Worktop" for layout in shown["layouts"] for p in layout["parts"])
         assert all(s["thickness"] != 38 for s in shown["sheets"]), shown["sheets"]
         side = next(p for layout in shown["layouts"] for p in layout["parts"] if p["part"] == "Cabinet Side L")
-        assert {side["w"], side["h"]} == {720, 560} and side["x"] >= 10 and side["y"] >= 10, side
+        assert {side["w"], side["h"]} == {720, 560} and side["x"] >= shown["trim_mm"] and side["y"] >= shown["trim_mm"], side
         plain = (folder / "Plain.pdf").read_bytes()
         pages = lambda pdf: pdf.count(b"/Type /Page ")
         assert b"(Worktops, bought to length)" in pdf and b"(Cutting diagrams)" in pdf and b"sheet 1 of 1" in pdf and b"Cutting diagrams" not in plain
@@ -206,7 +206,8 @@ def test_saved_as_dxf(approval):
         cabinet = plugin(approval, "cabinet", {"shelves": 2, "shelf_pins": True, "doors": 2, "handles": "knob"})
         moved = [{"command": "occurrence.ground", "params": {"occurrence": "Cabinet:1", "grounded": False}},
                  {"command": "occurrence.move", "params": {"occurrence": "Cabinet:1", "translate": [1000, 500, 300]}}]
-        results = cli([install, plugin(approval, "settings", NONE), cabinet, *moved, MEASURE, plugin(approval, "cutlist", {"file": "Box.pdf", "format": "dxf"})])
+        # a 10 mm trim, so the 18 mm boards take two sheets and the second DXF is numbered
+        results = cli([install, plugin(approval, "settings", NONE | {"trim": 10}), cabinet, *moved, MEASURE, plugin(approval, "cutlist", {"file": "Box.pdf", "format": "dxf"})])
         measure, listed = results[-2], results[-1]["result"]
         names = listed["saved"]
         assert sorted(names) == sorted(p.name for p in folder.iterdir()) and len(names) == len(listed["layouts"]) >= 2, names

@@ -2904,7 +2904,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .iter()
                 .find(|(n, _)| cut["sheet"] == *n)
                 .map_or([2440.0, 1220.0], |(_, size)| *size);
-            let trim = cut["trim"].as_f64().unwrap_or(10.0);
+            let trim = cut["trim"].as_f64().unwrap_or(3.0);
             params["_sheet"] = json!(sheet.map(|v| v - 2.0 * trim));
             // A torsion box is a cabinet a piece (#380): Woodwork settings as a new cabinet's,
             // in mm, and the design's parameters, which a box made again keeps.

@@ -1066,7 +1066,7 @@ pub fn cutlist(
             .ok_or(format!("{key} must be a number of mm from 0 to {max}")),
     };
     let kerf = millimetres("kerf", 4.0, 10.0)?;
-    let trim = millimetres("trim", 10.0, 50.0)?;
+    let trim = millimetres("trim", 3.0, 50.0)?;
     if !matches!(params["diagrams"].as_str().unwrap_or("yes"), "yes" | "no") {
         return Err("diagrams must be yes or no".into());
     }
