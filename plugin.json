@@ -73,86 +73,86 @@
       {
         "name": "drawers",
         "effect": "edit", "dialog_hook": true,
-        "slots": [{ "kind": "menu", "name": "Drawers" }, { "kind": "ribbon", "name": "Drawers" }],
+        "slots": [{ "kind": "menu", "name": "Tiroirs" }, { "kind": "ribbon", "name": "Tiroirs" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/drawers.svg", "x-solidcraft-field-order": "declared",
           "required": ["action", "front", "kind"],
           "properties": {
-            "selection": {"type": "array", "title": "Drawer", "description": "A drawer, or a cabinet.", "maxItems": 1},
-            "action": {"type": "string", "title": "Action", "description": "On the picked drawer.", "default": "top", "oneOf": [{"const": "change", "title": "Change"}, {"const": "above", "title": "Add above"}, {"const": "below", "title": "Add below"}, {"const": "remove", "title": "Remove"}, {"const": "top", "title": "Add on top"}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#drawers"},
-            "front": {"type": "number", "title": "Front height", "description": "Cabinet units.", "default": 140, "minimum": 0.5, "maximum": 1000, "x-solidcraft-visible-when": {"not": {"field": "action", "eq": "remove"}}},
-            "kind": {"type": "string", "title": "Kind", "description": "Of the new or changed drawer.", "default": "box", "oneOf": [{"const": "box", "title": "Box"}, {"const": "sled", "title": "Sled"}], "x-solidcraft-visible-when": {"not": {"field": "action", "eq": "remove"}}}
+            "selection": {"type": "array", "title": "Tiroir", "description": "Un tiroir ou un caisson.", "maxItems": 1},
+            "action": {"type": "string", "title": "Action", "description": "Sur le tiroir sélectionné.", "default": "top", "oneOf": [{"const": "change", "title": "Modifier"}, {"const": "above", "title": "Ajouter au-dessus"}, {"const": "below", "title": "Ajouter en dessous"}, {"const": "remove", "title": "Supprimer"}, {"const": "top", "title": "Ajouter tout en haut"}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#drawers"},
+            "front": {"type": "number", "title": "Hauteur de façade", "description": "Dans les unités du caisson.", "default": 140, "minimum": 0.5, "maximum": 1000, "x-solidcraft-visible-when": {"not": {"field": "action", "eq": "remove"}}},
+            "kind": {"type": "string", "title": "Type", "description": "Type du tiroir ajouté ou modifié.", "default": "box", "oneOf": [{"const": "box", "title": "Caisson de tiroir"}, {"const": "sled", "title": "Plateau coulissant"}], "x-solidcraft-visible-when": {"not": {"field": "action", "eq": "remove"}}}
           }
         }
       },
       {
         "name": "material",
         "effect": "edit",
-        "slots": [{ "kind": "menu", "name": "Material" }, { "kind": "ribbon", "name": "Material" }],
+        "slots": [{ "kind": "menu", "name": "Matériau" }, { "kind": "ribbon", "name": "Matériau" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/material.svg", "x-solidcraft-field-order": "declared",
           "required": ["material", "scope"],
           "properties": {
-            "selection": { "type": "array", "title": "Selected", "description": "One board, or the parts to change." },
-            "material": { "type": "string", "title": "Material", "description": "What the boards are made of; the cut list groups by it.", "default": "Birch plywood", "oneOf": [{"const": "Birch plywood"}, {"const": "MDF"}, {"const": "White melamine"}, {"const": "Oak"}] },
-            "scope": { "type": "string", "title": "Apply to", "description": "What gets the material.", "default": "cabinet", "oneOf": [{"const": "cabinet", "title": "All of it", "description": "A cabinet, worktop or base."}, {"const": "parts", "title": "Selected parts"}] }
+            "selection": { "type": "array", "title": "Sélection", "description": "Un panneau ou les pièces à modifier." },
+            "material": { "type": "string", "title": "Matériau", "description": "Matériau des panneaux ; la liste de débit les regroupe par matériau.", "default": "Birch plywood", "oneOf": [{"const": "Birch plywood"}, {"const": "MDF"}, {"const": "White melamine"}, {"const": "Oak"}] },
+            "scope": { "type": "string", "title": "Appliquer à", "description": "Éléments auxquels appliquer le matériau.", "default": "cabinet", "oneOf": [{"const": "cabinet", "title": "Ensemble", "description": "Un caisson, un plan de travail ou un socle."}, {"const": "parts", "title": "Pièces sélectionnées"}] }
           }
         }
       },
       {
         "name": "panel",
         "effect": "edit",
-        "slots": [{ "kind": "menu", "name": "Panel" }, { "kind": "ribbon", "name": "Panel" }],
+        "slots": [{ "kind": "menu", "name": "Panneau" }, { "kind": "ribbon", "name": "Panneau" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/panel.svg", "x-solidcraft-field-order": "declared",
           "required": ["kind", "width", "side", "units", "thickness"],
           "properties": {
-            "selection": { "type": "array", "title": "Selected cabinet", "description": "The side of the box cabinet that gets the panel.", "maxItems": 1 },
-            "kind": { "type": "string", "title": "Kind", "description": "A finishing board on the cabinet's end.", "default": "end", "oneOf": [{"const": "end", "title": "End panel", "description": "Over the side, floor to top, back to the fronts."}, {"const": "filler", "title": "Filler", "description": "A strip beside the fronts closing a gap to a wall."}] },
-            "width": { "type": "number", "title": "Filler width", "description": "How far the filler reaches out, its thickness included.", "default": 50, "minimum": 0.4, "maximum": 1000, "x-solidcraft-visible-when": {"field": "kind", "eq": "filler"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 2}] },
-            "side": { "type": "string", "title": "Side", "description": "Which end, seen from the front.", "default": "auto", "oneOf": [{"const": "auto", "title": "Auto"}, {"const": "left", "title": "Left"}, {"const": "right", "title": "Right"}] },
-            "units": { "type": "string", "title": "Units", "description": "Inches fills the unchanged fields.", "default": "mm", "oneOf": [{"const": "mm", "title": "Millimetres"}, {"const": "in", "title": "Inches"}] },
-            "thickness": { "type": "number", "title": "Thickness", "description": "0 follows the cabinet's board thickness.", "default": 0, "minimum": 0, "maximum": 50 }
+            "selection": { "type": "array", "title": "Caisson sélectionné", "description": "Le côté du caisson droit qui reçoit le panneau.", "maxItems": 1 },
+            "kind": { "type": "string", "title": "Type", "description": "Un panneau de finition à l'extrémité du caisson.", "default": "end", "oneOf": [{"const": "end", "title": "Joue de finition", "description": "Recouvre le côté, du sol au dessus du caisson, de l'arrière jusqu'aux façades."}, {"const": "filler", "title": "Fileur", "description": "Une bande à côté des façades pour combler le jeu jusqu'au mur."}] },
+            "width": { "type": "number", "title": "Largeur du fileur", "description": "Largeur du débord du fileur, épaisseur comprise.", "default": 50, "minimum": 0.4, "maximum": 1000, "x-solidcraft-visible-when": {"field": "kind", "eq": "filler"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 2}] },
+            "side": { "type": "string", "title": "Côté", "description": "Extrémité choisie, vue de face.", "default": "auto", "oneOf": [{"const": "auto", "title": "Auto"}, {"const": "left", "title": "Gauche"}, {"const": "right", "title": "Droite"}] },
+            "units": { "type": "string", "title": "Unités", "description": "Le choix des pouces renseigne les champs non modifiés.", "default": "mm", "oneOf": [{"const": "mm", "title": "Millimètres"}, {"const": "in", "title": "Pouces"}] },
+            "thickness": { "type": "number", "title": "Épaisseur", "description": "0 reprend l'épaisseur des panneaux du caisson.", "default": 0, "minimum": 0, "maximum": 50 }
           }
         }
       },
       {
         "name": "base",
         "effect": "edit", "job": true, "dialog_hook": true,
-        "slots": [{ "kind": "menu", "name": "Base" }, { "kind": "ribbon", "name": "Base" }],
+        "slots": [{ "kind": "menu", "name": "Socle" }, { "kind": "ribbon", "name": "Socle" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/base.svg", "x-solidcraft-field-order": "declared",
           "required": ["under", "caster_height", "keep_height", "setback", "setback_left", "setback_right", "kick", "kick_thickness", "frame_material", "timber_thickness", "timber_width", "frame_height", "thickness", "material", "stiffener_spacing", "name"],
           "properties": {
-            "selection": { "type": "array", "title": "Selected cabinets", "description": "A board of each cabinet on it; none: those under this base." },
-            "under": { "type": "string", "title": "Under the frame", "description": "What the frame stands on.", "default": "casters", "oneOf": [{"const": "casters", "title": "Casters"}, {"const": "feet", "title": "Feet", "description": "Adjustable feet in the casters' places."}, {"const": "none", "title": "None", "description": "A riser: the frame stands on the floor."}] },
-            "caster_height": { "type": "number", "title": "Caster or foot height (mm)", "description": "From the floor to the frame's underside.", "default": 100, "minimum": 50, "maximum": 300, "x-solidcraft-visible-when": {"field": "under", "in": ["casters", "feet"]} },
-            "keep_height": { "type": "string", "title": "Keep overall height", "description": "Yes lowers each cabinet by the lift, keeping its top.", "default": "yes", "x-solidcraft-defaults": [{"when": {"field": "under", "eq": "casters"}, "value": "no"}], "oneOf": [{"const": "yes", "title": "Yes"}, {"const": "no", "title": "No"}] },
-            "setback": { "type": "number", "title": "Front set-back (mm)", "description": "Toe recess behind the fronts, 50 to 75 mm; 0 is flush.", "default": 0, "minimum": 0, "maximum": 300 },
-            "setback_left": { "type": "number", "title": "Left end set-back (mm)", "description": "How far the frame stands back from the run's left end. 0 at a wall.", "default": 0, "minimum": 0, "maximum": 300 },
-            "setback_right": { "type": "number", "title": "Right end set-back (mm)", "description": "The same at the right end.", "default": 0, "minimum": 0, "maximum": 300 },
-            "kick": { "type": "string", "title": "Kick board", "description": "A thin toe-kick board, in the fronts' material.", "default": "no", "oneOf": [{"const": "no", "title": "No"}, {"const": "yes", "title": "Yes"}] },
-            "kick_thickness": { "type": "number", "title": "Kick board thickness (mm)", "description": "6 mm is usual for a face plate.", "default": 6, "minimum": 3, "maximum": 25, "x-solidcraft-visible-when": {"field": "kick", "eq": "yes"} },
-            "frame_material": { "type": "string", "title": "Frame of", "description": "Sheet-goods boards on edge, or solid timber in a common section.", "default": "board", "oneOf": [{"const": "board", "title": "Boards"}, {"const": "timber", "title": "Timber", "description": "Bought by length; the cut list gives metres."}] },
-            "timber_thickness": { "type": "number", "title": "Timber thickness (mm)", "description": "Across the frame, 48 for a 48 x 98; a US 2x4 is 38 x 89.", "default": 48, "minimum": 20, "maximum": 150, "x-solidcraft-visible-when": {"field": "frame_material", "eq": "timber"} },
-            "timber_width": { "type": "number", "title": "Timber width (mm)", "description": "The frame's height, the timber on edge: 98 for a 48 x 98.", "default": 98, "minimum": 30, "maximum": 300, "x-solidcraft-visible-when": {"field": "frame_material", "eq": "timber"} },
-            "frame_height": { "type": "number", "title": "Frame height (mm)", "description": "How tall the frame's boards stand on edge.", "default": 70, "minimum": 30, "maximum": 300, "x-solidcraft-visible-when": {"field": "frame_material", "eq": "board"} },
-            "thickness": { "type": "number", "title": "Board thickness (mm)", "description": "The frame's boards; 18 mm is usual.", "default": 18, "minimum": 15, "maximum": 50, "x-solidcraft-visible-when": {"field": "frame_material", "eq": "board"} },
-            "material": { "type": "string", "title": "Material", "description": "The frame's boards.", "default": "Birch plywood", "oneOf": [{"const": "Birch plywood"}, {"const": "MDF"}, {"const": "White melamine"}, {"const": "Oak"}], "x-solidcraft-visible-when": {"field": "frame_material", "eq": "board"} },
-            "stiffener_spacing": { "type": "number", "title": "Stiffener spacing (mm)", "description": "Most between boards across the frame; 600 is usual.", "default": 600, "minimum": 300, "maximum": 2000 },
-            "name": { "type": "string", "title": "Name", "description": "Run again with this name to make it again, after a cabinet changed.", "default": "Base", "minLength": 1, "maxLength": 40 }
+            "selection": { "type": "array", "title": "Caissons sélectionnés", "description": "Un panneau de chaque caisson à poser sur le socle ; sans sélection : les caissons déjà associés à ce socle." },
+            "under": { "type": "string", "title": "Sous le cadre", "description": "Sur quoi repose le cadre.", "default": "casters", "oneOf": [{"const": "casters", "title": "Roulettes"}, {"const": "feet", "title": "Patins", "description": "Patins réglables à la place des roulettes."}, {"const": "none", "title": "Aucun", "description": "Une rehausse : le cadre repose sur le sol."}] },
+            "caster_height": { "type": "number", "title": "Hauteur des roulettes ou patins (mm)", "description": "Du sol à la face inférieure du cadre.", "default": 100, "minimum": 50, "maximum": 300, "x-solidcraft-visible-when": {"field": "under", "in": ["casters", "feet"]} },
+            "keep_height": { "type": "string", "title": "Conserver la hauteur totale", "description": "Oui réduit la hauteur de chaque caisson de la hauteur de rehausse, pour conserver le niveau du dessus.", "default": "yes", "x-solidcraft-defaults": [{"when": {"field": "under", "eq": "casters"}, "value": "no"}], "oneOf": [{"const": "yes", "title": "Oui"}, {"const": "no", "title": "Non"}] },
+            "setback": { "type": "number", "title": "Retrait avant (mm)", "description": "Retrait pour les pieds derrière les façades, de 50 à 75 mm ; 0 pour un montage à fleur.", "default": 0, "minimum": 0, "maximum": 300 },
+            "setback_left": { "type": "number", "title": "Retrait à gauche (mm)", "description": "Retrait du cadre par rapport à l'extrémité gauche du linéaire. 0 contre un mur.", "default": 0, "minimum": 0, "maximum": 300 },
+            "setback_right": { "type": "number", "title": "Retrait à droite (mm)", "description": "Même retrait à l'extrémité droite.", "default": 0, "minimum": 0, "maximum": 300 },
+            "kick": { "type": "string", "title": "Plinthe", "description": "Une plinthe mince dans le matériau des façades.", "default": "no", "oneOf": [{"const": "no", "title": "Non"}, {"const": "yes", "title": "Oui"}] },
+            "kick_thickness": { "type": "number", "title": "Épaisseur de la plinthe (mm)", "description": "6 mm est une épaisseur courante pour une plinthe rapportée.", "default": 6, "minimum": 3, "maximum": 25, "x-solidcraft-visible-when": {"field": "kick", "eq": "yes"} },
+            "frame_material": { "type": "string", "title": "Matériau du cadre", "description": "Panneaux en plaques posés sur chant, ou bois massif de section courante.", "default": "board", "oneOf": [{"const": "board", "title": "Panneaux"}, {"const": "timber", "title": "Bois massif", "description": "Acheté à la longueur ; la liste de débit indique des mètres."}] },
+            "timber_thickness": { "type": "number", "title": "Épaisseur du bois massif (mm)", "description": "Dans la largeur du cadre, 48 pour une section de 48 x 98 ; un 2x4 américain mesure 38 x 89.", "default": 48, "minimum": 20, "maximum": 150, "x-solidcraft-visible-when": {"field": "frame_material", "eq": "timber"} },
+            "timber_width": { "type": "number", "title": "Largeur du bois massif (mm)", "description": "Hauteur du cadre, bois posé sur chant : 98 pour une section de 48 x 98.", "default": 98, "minimum": 30, "maximum": 300, "x-solidcraft-visible-when": {"field": "frame_material", "eq": "timber"} },
+            "frame_height": { "type": "number", "title": "Hauteur du cadre (mm)", "description": "Hauteur des panneaux du cadre posés sur chant.", "default": 70, "minimum": 30, "maximum": 300, "x-solidcraft-visible-when": {"field": "frame_material", "eq": "board"} },
+            "thickness": { "type": "number", "title": "Épaisseur des panneaux (mm)", "description": "Épaisseur des panneaux du cadre ; 18 mm est courant.", "default": 18, "minimum": 15, "maximum": 50, "x-solidcraft-visible-when": {"field": "frame_material", "eq": "board"} },
+            "material": { "type": "string", "title": "Matériau", "description": "Matériau des panneaux du cadre.", "default": "Birch plywood", "oneOf": [{"const": "Birch plywood"}, {"const": "MDF"}, {"const": "White melamine"}, {"const": "Oak"}], "x-solidcraft-visible-when": {"field": "frame_material", "eq": "board"} },
+            "stiffener_spacing": { "type": "number", "title": "Espacement des raidisseurs (mm)", "description": "Espacement maximal entre les panneaux transversaux du cadre ; 600 mm est courant.", "default": 600, "minimum": 300, "maximum": 2000 },
+            "name": { "type": "string", "title": "Nom", "description": "Relancer avec ce nom pour reconstruire le socle après modification d'un caisson.", "default": "Base", "minLength": 1, "maxLength": 40 }
           }
         }
       },
       {
         "name": "bolts",
         "effect": "edit",
-        "slots": [{ "kind": "menu", "name": "Connector bolts" }, { "kind": "ribbon", "name": "Connector bolts" }],
+        "slots": [{ "kind": "menu", "name": "Boulons d'assemblage" }, { "kind": "ribbon", "name": "Boulons d'assemblage" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/bolts.svg", "x-solidcraft-field-order": "declared",
           "required": [],
           "properties": {
-            "selection": { "type": "array", "title": "Selected cabinets", "description": "A board of each cabinet: M6 bolts through touching sides." }
+            "selection": { "type": "array", "title": "Caissons sélectionnés", "description": "Un panneau de chaque caisson : boulons M6 traversant les côtés en contact." }
           }
         }
       },
