@@ -1161,7 +1161,7 @@ stands them on it:
   on edge: **Timber thickness** is the frame's thickness across, **Timber width** its height.
   48 x 98 mm by default; common sections are 48 x 98, 48 x 148 and 48 x 198 in Norway, and a US
   2x4 is 38 x 89 (2x6 38 x 140). The material is `Softwood timber`, which the cut list buys in
-  running metres per section: each piece under *Timber, bought to length* and the metres of each
+  running metres per section: each piece under *Bois massif, acheté à la longueur* in the PDF and the metres of each
   section (`timber_metres`, and a Timber table in the CSV), laid out on no sheet, priced as
   `Timber 48x98` in the [cost estimate](#cost-estimate). The caster blocks are timber too: each is
   listed as a piece of its own size, noted `caster block`, out of the running metres.
@@ -1494,7 +1494,7 @@ size, with no banding; one standing at an angle, a pane named `... glass` and a 
 `... Leg 1` or `... Caster 1` stay out. A body of your own material that is a bar (solid, at most
 150 mm across and three times as long as its width: a batten, a post) and not a board by the rule
 above (a flat batten, 18 x 45, is a board, laid out on the sheets) is bought to length in
-running metres of its section, under *Timber, bought to length* (`timber_metres`, and the Timber
+running metres of its section, under *Bois massif, acheté à la longueur* in the PDF (`timber_metres`, and the Timber
 table of the CSV, by material). A round part (a turned foot: one cylinder face, filling about
 π/4 of its box) goes to the hardware as `Round part, Ø40 x 100 mm, <material>`. A hollow body (a
 drawer box or a frame drawn as one body: under 70 % of its box, flat faces only and ten or more of
@@ -1556,7 +1556,11 @@ Fill in **Save as** with a name to also get the list as a file, in the **Format*
 PDF, a printable A4 list with a tick box per board and per piece of hardware, one table per
 material and thickness, the sheets to buy and the cutting diagrams; CSV, for a spreadsheet; or
 Labels (PDF), a sticker per board to stick on after cutting (see [Part labels](#part-labels)); or
-DXF, a drawing per sheet for a CNC router or CAD program (see [DXF](#dxf)). It goes into the folder for cut
+DXF, a drawing per sheet for a CNC router or CAD program (see [DXF](#dxf)). The PDF and the labels are
+printed in French (decimal comma, banded edges marked `Lo` along the length and `La` along the
+width), each page numbered at its foot, a table's column titles again at the top of each page it
+runs onto, and equal pieces bought to length on one line with their count; the reply, the CSV and
+the DXF keep their own words. It goes into the folder for cut
 lists that SolidCraft asks you for when you install the plugin; without such a folder, leave
 the field empty. The reply then has `saved` (the file's name, or the names for DXF),
 `saved_folder` (the folder's grant, `cutlists`: SolidCraft's `plugin.grants` gives its path) and
@@ -1628,8 +1632,8 @@ none of the boards is in is told in the message (`unused_sheet_sizes`): mind the
 
 Among Woodwork's own boards, one whose name contains `Worktop` in oak or another
 material that is not a sheet material is not sheet stock: it
-is left out of the layouts and the sheets, and listed as bought to length (the reply's `worktops`, and a table "Worktops,
-bought to length" in the PDF), at its bounding box, also when mitred or cut out. It still appears in the cut list's rows.
+is left out of the layouts and the sheets, and listed as bought to length (the reply's `worktops`, and a table "Plans de travail,
+achetés à la longueur" in the PDF), at its bounding box, also when mitred or cut out. It still appears in the cut list's rows.
 A body whose name starts with `Worktop` (the bought-to-length rule above asks for `Worktop`
 anywhere in the name) is one of Woodwork's boards, whether a worktop was made
 for it or not: the worktops made under v0.6.0 or earlier (the plugin wrote no file for them) are
@@ -1659,11 +1663,12 @@ parts.
 two), on A4 sheets of 3 x 8 labels of 70 x 37 mm without margins (Herma or Avery 3474), with
 thin lines where the labels meet. Each label has the board's name, its size (length x width x
 thickness, as the list shows it), its material, its number and sheet in the cutting diagrams
-(`#12, sheet 3 of 5`, sheets counted per material and thickness), and a small drawing of the
-part, length across: its banded edges thick (named too, `edges L1`) and an arrow along the
+(`n° 12, panneau 3 sur 5`, sheets counted per material and thickness), and a small drawing of the
+part, length across: its banded edges thick (named too, `chants Lo1`) and an arrow along the
 length when it has a grain. The labels follow the cutting diagrams sheet by sheet, so a
-sheet's parts come off it in label order; boards on no sheet come last, marked "bought to
-length" (worktops) or "not on a sheet" (too big). A long name is set smaller, down to 7 pt,
+sheet's parts come off it in label order; boards on no sheet come last, marked "acheté à la
+longueur" (worktops) or "hors panneau" (too big). A board with a note says so after its
+material (`Chêne · entaillé`; `rainuré`, `à entures`, `cale de roulette`). A long name is set smaller, down to 7 pt,
 then cut short with `...`.
 
 ### DXF
