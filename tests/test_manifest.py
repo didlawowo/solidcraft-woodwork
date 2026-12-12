@@ -143,6 +143,10 @@ def test_choices_have_titles(approval):
     # keeps it, as its preview shows See-through boards.
     jobs = {e["name"] for e in manifest["runtime"]["entries"] if e["name"].startswith("settings-") and e.get("job")}
     assert jobs == set(sections) - {"settings-display"}, jobs
+    # Cut list is a job too: a preview runs without folder grants, so with Save as filled in it
+    # only showed "permission denied: files.write:cutlists".
+    cutlist = next(e for e in manifest["runtime"]["entries"] if e["name"] == "cutlist")
+    assert cutlist.get("job") is True
     # Each function names its icon, and the package has it (the settings' dialogs share one).
     for entry in manifest["runtime"]["entries"]:
         icon = entry["input_schema"]["x-solidcraft-icon"]

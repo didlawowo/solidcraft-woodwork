@@ -149,6 +149,11 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   an `edit` entry though it changes nothing. Through the CLI a grant comes
   from `plugin.install` with `approve` earlier in the same script; `tests/test_cutlist.py`
   does that in a profile folder of its own (`LOCALAPPDATA` and friends pointed at `dist/`).
+  So Cut list is a `"job": true` entry: a job has no Preview, and a preview runs without folder
+  grants, so with Save as filled it only showed the refusal. Measured on 0.61.0: a run started
+  by an agent (MCP, the app's Assistant) is refused the write too, though `plugin.grants` lists
+  the folder (`status: unreadable` there, the agent may not read the plugins folder); the same
+  run started from the menu writes the file.
 - A `read` entry (we have none now) may only call read commands. `selection.get`, `component.list` and
   `assembly.mass_properties` count as edits; `document.inspect` (which also returns the
   selection), `inspect.measure` and `model.mesh` are read.

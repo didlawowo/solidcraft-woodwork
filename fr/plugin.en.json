@@ -214,7 +214,7 @@
       },
       {
         "name": "cutlist",
-        "effect": "edit",
+        "effect": "edit", "job": true,
         "slots": [{ "kind": "menu", "name": "Cut list" }, { "kind": "ribbon", "name": "Cut list" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/cutlist.svg", "x-solidcraft-field-order": "declared",

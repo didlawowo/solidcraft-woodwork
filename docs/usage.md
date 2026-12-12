@@ -1565,6 +1565,11 @@ lists that SolidCraft asks you for when you install the plugin; without such a f
 the field empty. The reply then has `saved` (the file's name, or the names for DXF),
 `saved_folder` (the folder's grant, `cutlists`: SolidCraft's `plugin.grants` gives its path) and
 `saved_bytes` (the file's size, all files for DXF).
+The Cut list dialog has no Preview, as the settings dialogs: SolidCraft's preview runs with no
+folder grants, so with Save as filled in it only ever showed `permission denied:
+files.write:cutlists`. The warnings and the counts come when you press Run. A run started by an
+agent (an MCP session, the app's Assistant) is refused the same way with SolidCraft 0.61.0, though
+the folder was approved: such a run leaves Save as empty, and you save the file from the menu.
 
 **Sheet size by material** and **Prices**, after Save as, are the cut list settings' fields of
 those names for this run only: a script or an agent passes the sheet sizes it buys
