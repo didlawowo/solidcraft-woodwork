@@ -95,7 +95,7 @@ MOVED = {
                  "grip_gap": ("grip_gap", 20), "handles": ("handles", "none"),
                  "door_handles": ("door_handles", "none")},
     "cutlist": {"banding": ("banding", "1"), "size": ("cut_sizes", "finished"), "sheet": ("sheet", "2440x1220"),
-                "kerf": ("kerf", 4), "trim": ("trim", 10)},
+                "kerf": ("kerf", 4), "trim": ("trim", 3)},
 }
 
 # Fields Edit had that are design-wide now (Woodwork settings), with the setting's default.

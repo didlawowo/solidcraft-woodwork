@@ -391,7 +391,7 @@
             "sheet": { "type": "string", "title": "Format de panneau", "description": "Format des panneaux achetés, pour les plans de découpe.", "oneOf": [{"const": "keep", "title": "Conserver"}, {"const": "2440x1220", "title": "2440 x 1220"}, {"const": "2500x1250", "title": "2500 x 1250"}, {"const": "2800x2070", "title": "2800 x 2070"}, {"const": "3050x1530", "title": "3050 x 1530"}], "default": "keep" },
             "sheets": { "type": "string", "title": "Formats par matériau", "description": "Un format par matériau : nom = longueur x largeur en mm ; par exemple Épicéa 3 plis = 2500x1250; Mélaminé blanc = 2800x2070. Les autres matériaux gardent le format de panneau.", "default": "", "maxLength": 2000 },
             "kerf": { "type": "number", "title": "Trait de scie (mm)", "description": "Largeur du trait de scie.", "default": 4, "minimum": 0, "maximum": 10 },
-            "trim": { "type": "number", "title": "Délignage (mm)", "description": "Déligner d'abord chaque bord du panneau.", "default": 10, "minimum": 0, "maximum": 50 },
+            "trim": { "type": "number", "title": "Délignage (mm)", "description": "Déligner d'abord chaque bord du panneau.", "default": 3, "minimum": 0, "maximum": 50 },
             "prices": { "type": "string", "title": "Prix", "description": "Estimation du coût : nom = prix ; par exemple White melamine 18 = 42 (panneaux par matériau et épaisseur, avec le nom interne du matériau).", "default": "", "maxLength": 2000 }
           }
         }

@@ -1470,7 +1470,7 @@ their edges), and one that leaves a slot under 20 mm long or high, naming what t
 Refused, with what to change: a Box height under twice Panel thickness and 40 mm (76 mm for 18 mm
 boards); Compartments along or across that leave a cell under three times Panel thickness
 (54 mm), or put two ribs in one gap between dog holes; a piece bigger than the sheet
-(Cut list settings, less its trim: 2420 x 1200 mm by default), as skins are not
+(Cut list settings, less its trim: 2434 x 1214 mm by default), as skins are not
 joined yet; Material Oak or None; a name too long for the box's cabinet (40 characters with the piece's number and ` box`); Joinery Finger joints (three boards meet in each corner of the
 frame: choose another joint); and ribs so close that the box would need more than one run
 can do, which names the counts that fit. With Torsion box the dialog hides what it can't
@@ -1613,7 +1613,7 @@ length, and a timber base's caster blocks are not priced.
 
 The parts are laid out on sheets of the **Sheet size** chosen (2440 x 1220, the default,
 2500 x 1250, 2800 x 2070 or 3050 x 1530 mm), with the **Saw kerf** (4 mm) left between parts
-and the **Edge trim** (10 mm) cut off every edge of the sheet. Each layout can be cut on a panel
+and the **Edge trim** (3 mm by default, a saw cut: raise it for sheets whose factory edges are chipped) cut off every edge of the sheet. Each layout can be cut on a panel
 saw: every cut runs right across the piece it is made in. A part of a material with a grain
 keeps its length along the sheet's length; any other part may be turned. Parts are laid out at
 the size the list shows, so at the cut size when **Sizes** is Cut. A corner cabinet's one-piece L-shaped bottom, top and shelves take their whole square, as they are cut on a panel saw, but the PDF's diagrams and the DXF draw their real L outline, the open corner at the part's far corner (turn or flip the board to match): it is cut out with a jigsaw or track saw afterwards, and nothing else is laid out there. An L board bigger than the sheet stays in the oversize list; Split in two makes it fit. The diagonal corner's boards are drawn whole. A part that is too big for

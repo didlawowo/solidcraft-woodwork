@@ -118,7 +118,7 @@ def test_an_island_in_an_inch_design(approval):
 
 
 def test_a_plywood_island_made_again_by_name_takes_the_trim_now(approval):
-    # 1200 deep fits a 1220 sheet less 10 mm trim each side; with 50 mm trim it no longer does
+    # 1200 deep fits a 1220 sheet less 3 mm trim each side; with 50 mm trim it no longer does
     results = cli([*mobile_bench(approval),
                    plugin(approval, "worktop", {"layout": "island", "back_overhang": 40, "material": "Birch plywood"}),
                    setting(approval, {"trim": 50}), {"command": "select.clear", "params": {}},
