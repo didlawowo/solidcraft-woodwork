@@ -27,7 +27,8 @@ identifiants : leur `const` reste en anglais, seul leur `title` se traduit.
 ## Contrôle
 
 `python scripts/check_translation.py --entries <entrées du lot>` doit afficher `OK`. Il refuse
-toute différence hors des textes, et toute entrée modifiée hors du lot. Il liste aussi les textes
+toute différence hors des textes, et toute modification hors du lot par rapport à la branche de
+base (`--base`, par défaut `origin/develop`, qui contient déjà les lots fusionnés). Il liste aussi les textes
 encore identiques à l'anglais : seuls doivent rester ceux qui se disent pareil en français
 (`PDF`, `CSV`, `DXF`, `Auto`, `Woodwork`, tailles chiffrées…).
 

@@ -3665,33 +3665,38 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
 /// the plugin whole. A message is cut to `LOG_MAX` bytes on a character boundary, with "…".
 pub const LOG_MAX: usize = 1000;
 
-/// `message` as the log takes it: whole when it fits, else cut (UTF-8 safe) and ended with "…".
-pub fn log_line(message: &str) -> String {
-    if message.len() <= LOG_MAX {
-        return message.to_string();
+/// `text` in at most `max` bytes: whole when it fits, else cut (UTF-8 safe) and ended with "…".
+pub fn cut(text: &str, max: usize) -> String {
+    if text.len() <= max {
+        return text.to_string();
     }
-    let mut end = LOG_MAX - "…".len();
-    while !message.is_char_boundary(end) {
+    let mut end = max.saturating_sub("…".len());
+    while !text.is_char_boundary(end) {
         end -= 1;
     }
-    format!("{}…", &message[..end])
+    format!("{}…", &text[..end])
 }
 
-/// Names for a message, as many as fit in `budget` bytes, then "… (+N)" for the rest.
+/// `message` as the log takes it: at most `LOG_MAX` bytes.
+pub fn log_line(message: &str) -> String {
+    cut(message, LOG_MAX)
+}
+
+/// Names for a message, as many as fit in `budget` bytes, then "… (+N)" for the rest: at most
+/// `budget` bytes and the count. A first name longer than the budget is cut to it.
 pub fn some_names(names: &[&str], budget: usize) -> String {
     let mut said = String::new();
     for (i, name) in names.iter().enumerate() {
-        let next = if i == 0 {
-            name.to_string()
-        } else {
-            format!(", {name}")
+        let next = match i {
+            0 => cut(name, budget),
+            _ => format!(", {name}"),
         };
         if i > 0 && said.len() + next.len() > budget {
             return format!("{said}… (+{})", names.len() - i);
         }
         said += &next;
     }
-    log_line(&said)
+    said
 }
 
 #[cfg(test)]

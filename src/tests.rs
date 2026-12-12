@@ -2794,4 +2794,11 @@ fn a_log_message_never_passes_the_apps_limit() {
     );
     assert!(log_line(&"é".repeat(2000)).len() <= LOG_MAX);
     assert_eq!(log_line("short"), "short");
+    // a very long first name is cut to the budget, and the count stays
+    assert!(some_names(&[&"é".repeat(3000), "b"], 400).ends_with("… (+1)"));
+    assert!(some_names(&[&"é".repeat(3000), "b"], 400).len() <= 420);
+    // the cut list's own message, with as many bodies left out
+    let params = json!({"_left_out": names});
+    let list = crate::cutlist::cutlist(&json!({"bodies": []}), &Default::default(), false, &params);
+    assert!(list.is_ok_and(|l| l["message"].as_str().is_some_and(|m| m.len() < 1024)));
 }
