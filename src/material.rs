@@ -64,7 +64,12 @@ pub fn grained(material: &str) -> bool {
         "alu",
         "acier",
         "steel",
+        "metal",
+        "métal",
+        "inox",
     ];
+    // laminated timber (`Laminated pine`) is wood, with a grain
+    let lower = lower.replace("laminated", "");
     !plain.iter().any(|word| lower.contains(word))
 }
 

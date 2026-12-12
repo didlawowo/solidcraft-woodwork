@@ -1516,7 +1516,7 @@ inches as fractions to 1/32. It also:
   sides, front and back. Such a part must not be turned on the sheet. Other materials (MDF,
   White melamine) have the longest side as the length, and so do plinths and the drawer
   box's sides, front and back. A board of your own material has a grain unless the material's
-  name says otherwise (MDF, HDF, melamine, particleboard, OSB, laminate, glass, metal), with its
+  name says otherwise (MDF, HDF, melamine, particleboard, OSB, laminate but not laminated timber, glass, metal), with its
   length along its longest side;
 - warns of doors that hit another cabinet's front (`clashes`, and a `Clash` line in the CSV):
   a door hinged on its cabinet's side swings past 90 degrees (every hinge opening does) in

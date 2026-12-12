@@ -935,20 +935,11 @@ pub fn cutlist(
     let others: Vec<&str> = (params["_left_out"].as_array().into_iter().flatten())
         .filter_map(|name| name.as_str())
         .collect();
-    // A material's grain: `GRAINED` for ours, a guess by its name for the materials of the
-    // user's own boards (`_theirs`, by name).
-    // ponytail: a material that is on both the user's boards and ours is guessed for both.
+    // A board's grain: `GRAINED` for ours, a guess by its material's name for the user's own
+    // boards (`_theirs`, by name), board by board, so ours of the same material keep theirs.
     let theirs: Vec<&str> = (params["_theirs"].as_array().into_iter().flatten())
         .filter_map(|name| name.as_str())
         .collect();
-    let their_materials: Vec<&str> = (bodies.iter())
-        .filter(|b| b["name"].as_str().is_some_and(|n| theirs.contains(&n)))
-        .filter_map(|b| b["material"].as_str())
-        .collect();
-    let grained = |material: &str| match their_materials.contains(&material) {
-        true => crate::material::grained(material),
-        false => crate::material::GRAINED.contains(&material),
-    };
     if bodies.is_empty() && others.is_empty() {
         return Err("the design has no boards to list".into());
     }
@@ -984,8 +975,8 @@ pub fn cutlist(
         })
     };
     // Key: thickness, length, width in tenths of a mm, material, the banded edges along the
-    // length and along the width, and whether it is notched.
-    type Key = (i64, i64, i64, String, u64, u64, String);
+    // length and along the width, whether it is notched, and whether it has a grain.
+    type Key = (i64, i64, i64, String, u64, u64, String, bool);
     let mut rows: BTreeMap<Key, Vec<String>> = BTreeMap::new();
     let mut corners: BTreeMap<String, [f64; 2]> = BTreeMap::new(); // L boards' open corners
     for &body in &bodies {
@@ -1008,7 +999,10 @@ pub fn cutlist(
         let mut axes = [0, 1, 2];
         axes.sort_by_key(|&i| tenths[i]);
         let (t, mut l, mut w) = (axes[0], axes[2], axes[1]);
-        let grained = grained(&material);
+        let grained = match theirs.contains(&name.as_str()) {
+            true => crate::material::grained(&material),
+            false => crate::material::GRAINED.contains(&material.as_str()),
+        };
         if grained && grain == Some(w) {
             (l, w) = (w, l);
         }
@@ -1032,6 +1026,7 @@ pub fn cutlist(
             le,
             we,
             noted(&name),
+            grained,
         );
         rows.entry(key).or_default().push(name);
     }
@@ -1067,7 +1062,7 @@ pub fn cutlist(
     let mut metres: BTreeMap<(i64, i64), f64> = BTreeMap::new(); // timber per section, in tenths of a mm
     let mut stock_pieces: BTreeMap<(String, i64), Vec<f64>> = BTreeMap::new(); // worktop lengths, mm
     let stock_depth = params["_stock_depth"].as_f64().unwrap_or(610.0);
-    for ((t, l, w, material, le, we, notch), names) in &rows {
+    for ((t, l, w, material, le, we, notch, grain), names) in &rows {
         let qty = names.len();
         let row_m2 = mm(*l) * mm(*w) * qty as f64 / 1e6;
         area_m2 += row_m2;
@@ -1080,7 +1075,7 @@ pub fn cutlist(
             true => (l - *we as i64 * band, w - *le as i64 * band),
             false => (*l, *w),
         };
-        let grain = grained(material);
+        let grain = *grain;
         let (row, one_m2) = (parts.len(), mm(*l) * mm(*w) / 1e6);
         for name in names {
             // A worktop, or solid timber (a base's frame): bought to length. A worktop in a sheet

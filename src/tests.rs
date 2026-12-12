@@ -76,7 +76,11 @@ fn the_users_own_boards_join_the_cut_list() {
         Ok(match command {
             "inspect.measure" => json!({"bodies": [
                 body("Base Side L", "Walnut", [18.0, 560.0, 720.0]),
+                // a narrow cabinet's bottom, whose grain would run across its width
+                body("Base Bottom", "Walnut", [300.0, 560.0, 18.0]),
                 body("Side", "Épicéa 3 plis", [19.0, 625.0, 900.0]),
+                // a board of the user's in the same material as ours
+                body("Shelf", "Walnut", [18.0, 300.0, 800.0]),
                 body("Table saw", "Default", [300.0, 200.0, 18.0]),
                 // two bodies of the same name: one is a board, the other stays named
                 body("Panel", "Épicéa 3 plis", [19.0, 400.0, 600.0]),
@@ -101,6 +105,14 @@ fn the_users_own_boards_join_the_cut_list() {
     // the grain of the user's material is guessed by its name, ours keeps the list's
     assert_eq!(row("Side").unwrap()["grain"], true);
     assert_eq!(row("Base Side L").unwrap()["grain"], false);
+    // ours of the same material as the user's board keep the list's: no grain, so the bottom's
+    // length is its longest side
+    let bottom = row("Base Bottom").unwrap();
+    assert_eq!(
+        (bottom["grain"].clone(), bottom["length"].clone()),
+        (json!(false), json!(560.0))
+    );
+    assert_eq!(row("Shelf").unwrap()["grain"], true);
 }
 
 #[test]
