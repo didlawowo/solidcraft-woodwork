@@ -299,6 +299,15 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
             named(names)
         ));
     }
+    let unnamed = list["unnamed"].as_array().unwrap_or(&none);
+    if !unnamed.is_empty() {
+        let names: Vec<&str> = unnamed.iter().filter_map(|n| n.as_str()).collect();
+        warnings.push(format!(
+            "Pièces au nom par défaut, difficiles à repérer sur les étiquettes : {}. Les renommer \
+             dans SolidCraft.",
+            named(names)
+        ));
+    }
     for warning in warnings {
         for line in wrap(&warning, 9.0, W - 2.0 * M) {
             doc.y -= 12.0;

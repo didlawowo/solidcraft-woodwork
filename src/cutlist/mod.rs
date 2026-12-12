@@ -1020,6 +1020,16 @@ pub fn sheet_sizes(text: &str) -> Result<Vec<(String, [f64; 2])>, String> {
         })
 }
 
+/// SolidCraft's default body name, `Body1`, `Body 7` or `Body1 (2)`: the board was never named.
+pub fn default_name(name: &str) -> bool {
+    let digits = |d: &str| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit());
+    let base = match name.rsplit_once(" (") {
+        Some((base, n)) if n.strip_suffix(')').is_some_and(digits) => base,
+        _ => name,
+    };
+    (base.strip_prefix("Body")).is_some_and(|d| digits(d.strip_prefix(' ').unwrap_or(d)))
+}
+
 /// `local` holds the sizes of the turned bodies, measured in their own component. `params` is
 /// the dialog: `banding` (the tape's thickness, `none`, `0.4`, `1` or `2` mm), `size`
 /// (`finished`, or `cut`: less the tape on each banded edge), and for the cutting layouts
@@ -1449,6 +1459,12 @@ Worktop stock,Thickness (mm),Length (mm),Count
     let no_material: Vec<&str> = (params["_no_material"].as_array().into_iter().flatten())
         .filter_map(|name| name.as_str())
         .collect();
+    // The listed boards still under SolidCraft's default name (`Body1`, `Body1 (2)`): the label
+    // and the cutting diagram name them, so a default name cannot be found in the shop.
+    let unnamed: Vec<&str> = (bodies.iter())
+        .filter_map(|b| b["name"].as_str())
+        .filter(|name| default_name(name))
+        .collect();
     // What the list does not lay out or cannot split heads the CSV, as it heads the PDF, so
     // that it is not missed.
     let mut head = String::new();
@@ -1497,6 +1513,7 @@ Worktop stock,Thickness (mm),Length (mm),Count
         "oversize": oversize,
         "hollow": hollow,
         "no_material": no_material,
+        "unnamed": unnamed,
         "unused_sheet_sizes": unused,
         "worktops": worktops,
         "banding": banding,
@@ -1513,7 +1530,8 @@ Worktop stock,Thickness (mm),Length (mm),Count
     list["left_out"] = json!(others);
     // Each part of the message has its share, under the app's 1024 bytes a log line all told:
     // the parts with no material first, then the hollow bodies, what is too big, the sheet sizes
-    // unused, and the other bodies left out.
+    // unused, the listed parts still under the app's default name, and the other bodies left
+    // out.
     let mut said = Vec::new();
     let plural =
         |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
@@ -1543,6 +1561,13 @@ Worktop stock,Thickness (mm),Length (mm),Count
         said.push(format!(
             "sheet sizes for no material of the boards: {}",
             crate::some_names(&unused, 80)
+        ));
+    }
+    if !unnamed.is_empty() {
+        said.push(format!(
+            "{} under a default name, rename them (body.rename): {}",
+            plural(unnamed.len(), "part", "parts"),
+            crate::some_names(&unnamed, 80)
         ));
     }
     // the parts with no material are already named above

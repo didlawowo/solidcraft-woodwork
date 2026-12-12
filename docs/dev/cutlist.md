@@ -42,7 +42,8 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
 - A material's own sheet (`sheets` setting, `cutlist::sheet_sizes`, keyed by `cost::key`) is
   used for its layouts, its sheet count and its yield; `sheet_mm` stays the dialog's size, and
   each line of `sheets` carries its `size_mm`. The message is put together from capped parts
-  (no material, hollow, oversize, unused sizes, left out) and `lib.rs` still cuts it at the log
+  (no material, hollow, oversize, unused sizes, default names (`unnamed`, from
+  `cutlist::default_name`), left out) and `lib.rs` still cuts it at the log
   limit.
 - The entry's `sheets` and `prices` fields are the settings' fields of those names for one run.
   `settings::design` fills a field the run leaves out from the settings, and also a free text

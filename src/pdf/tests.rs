@@ -211,6 +211,7 @@ fn what_is_not_laid_out_heads_the_first_page_a_dozen_names_at_most() {
     let mut listed = list(1);
     listed["oversize"] = json!([{"part": "Long side"}]);
     listed["hollow"] = (0..40).map(|i| format!("Drawer box {i}")).collect();
+    listed["unnamed"] = json!(["Body1 (2)"]);
     let pdf = render(&listed, "Kitchen", false);
     well_formed(&pdf);
     let text = String::from_utf8_lossy(&pdf);
@@ -221,6 +222,10 @@ fn what_is_not_laid_out_heads_the_first_page_a_dozen_names_at_most() {
     assert!(
         text.contains("Corps \u{fffd}vid\u{fffd}s, absents de cette liste : Drawer box 0"),
         "hollow"
+    );
+    assert!(
+        text.contains("Pi\u{fffd}ces au nom par d\u{fffd}faut") && text.contains("Body1 \\(2\\)"),
+        "default names"
     );
     assert!(text.contains("et 28 autres"), "the rest counted");
     assert!(!text.contains("Drawer box 12"), "a dozen names at most");
