@@ -1558,7 +1558,17 @@ material and thickness, the sheets to buy and the cutting diagrams; CSV, for a s
 Labels (PDF), a sticker per board to stick on after cutting (see [Part labels](#part-labels)); or
 DXF, a drawing per sheet for a CNC router or CAD program (see [DXF](#dxf)). It goes into the folder for cut
 lists that SolidCraft asks you for when you install the plugin; without such a folder, leave
-the field empty.
+the field empty. The reply then has `saved` (the file's name, or the names for DXF),
+`saved_folder` (the folder's grant, `cutlists`: SolidCraft's `plugin.grants` gives its path) and
+`saved_bytes` (the file's size, all files for DXF).
+
+**Sheet size by material** and **Prices**, at the end of the dialog, are the cut list settings'
+fields of those names for this run only: a script or an agent passes the sheet sizes it buys
+(`Spruce 3-ply = 2500x1250`) without changing the settings. Left empty, they keep the settings'.
+**Reply** is for a script or an agent: `short` leaves out of the
+reply the CSV, the cutting layouts and the parts (`csv`, `layouts`, `parts`), which grow with the
+design and push the rest past what a reader shows; the sheets to buy, the warnings, the cost and
+what was saved stay. The file itself is the same.
 
 ### Cost estimate
 
@@ -1687,7 +1697,9 @@ null, back]` on the sheet), `oversize` (`part`, `material`, `thickness`, `length
 in mm and `reason`) and `worktops` (`part`, `material`, `thickness`, `length`, `width` as the
 list shows them). Layouts are always in mm (`layout_units`), also in a design in inches.
 `left_out` holds the names of the bodies the list left out (none of ours, and not a board of
-your own), and `message` says how many there were, naming a few. A design with none of Woodwork's own boards replies with no boards and the
+your own), and `message` says how many there were, naming a few. `no_material` holds those of
+them that would be listed with a material of their own (a board split off another loses its
+material): the message names them first, so that they get one (Woodwork Material). A design with none of Woodwork's own boards replies with no boards and the
 same names, instead of refusing.
 
 ## Drawing
@@ -1750,6 +1762,13 @@ quarter turn) is drawn from its own front.
   Woodwork settings): a field left out takes the stored setting, and only then must every
   field be there. The joinery and hardware are no fields of theirs at all: set them with
   the settings' section entries (`woodwork.settings-joinery`, ...) first.
+- **An agent's cut list.** SolidCraft's `find_commands` lists its own commands, not a plugin's:
+  `plugin.tools {"name": "woodwork.cutlist"}` gives the entry's fields and the approval to pass,
+  and `plugin.run` runs it (`{"path": "woodwork", "approval": ..., "entry": "cutlist",
+  "params": {...}, "named": true}`; with `named`, a refusal names the permission missing and how
+  to grant it). Pass `format` and `diagrams`, `sheets` with the sizes bought, and
+  `reply: "short"`; `plugin.grants` gives the folder `saved` is in. Saw kerf and edge trim are
+  settings only (`woodwork.settings-cutlist`).
 - **A cabinet made by 0.1.7 or earlier** in a run is held along the run only: its neighbours
   do not follow its depth.
 - **A design made with the plugin is ordinary bodies, joints and parameters.** It opens in

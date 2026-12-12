@@ -300,16 +300,42 @@ pub fn theirs<'a>(measure: &'a Value, left_out: &[&str], kind: Theirs) -> Vec<&'
         .collect()
 }
 
+/// The bodies of the user's own (`left_out`'s) that would be a board, a bar, a round part or a
+/// hollow body (`shape_of`) but have no material, or the app's `Default`: most often a part cut
+/// off a board by Split Body, which does not keep its material. They stay out of the list (a
+/// stand-in keeps `Default`, #334) and are named in `no_material`, so that the user gives them one.
+pub fn without_material<'a>(measure: &'a Value, left_out: &[&str]) -> Vec<&'a Value> {
+    let bodies = measure["bodies"].as_array().into_iter().flatten();
+    bodies
+        .filter(|b| b["name"].as_str().is_some_and(|n| left_out.contains(&n)))
+        .filter(|b| {
+            let name = b["name"].as_str().unwrap_or_default();
+            !crate::fittings::is_foot(name) && !crate::fittings::is_glass(name)
+        })
+        .filter(|b| !has_material(b) && shape_of(b).is_some())
+        .collect()
+}
+
+/// Whether a body has a material of its own: not none, nor the app's `Default`.
+fn has_material(body: &Value) -> bool {
+    let material = body["material"].as_str().unwrap_or_default();
+    !material.is_empty() && material != "Default"
+}
+
 /// A body's kind (`Theirs`), or none: a body in the app's `Default` material (a stand-in, #334),
 /// or one that is none of those (a solid block). A hollow body is a box with a cavity: flat faces
 /// only, ten or more (a frame's, a drawer box's), so that a board standing at an angle (six), an
 /// L-shaped part (eight), a gusset or a tapered leg, which fill as little of their box, are none.
 // ponytail: read from the box, so a part standing at an angle is none of them
 fn kind_of(body: &Value) -> Option<Theirs> {
-    let material = body["material"].as_str().unwrap_or_default();
-    if material.is_empty() || material == "Default" {
+    if !has_material(body) {
         return None;
     }
+    shape_of(body)
+}
+
+/// What a body's box and volume say it is (`kind_of`), whatever its material.
+fn shape_of(body: &Value) -> Option<Theirs> {
     let mut sides = [0.0; 3];
     for (i, side) in sides.iter_mut().enumerate() {
         let max = body["bbox"]["max"][i].as_f64()?;
@@ -816,6 +842,33 @@ pub const GROOVED: &str = "grooved for the drawer runners";
 /// The folder grant in `plugin.json` that a cut list is saved into.
 pub const FOLDER: &str = "cutlists";
 
+/// The reply's lists that grow with the parts: the CSV text, the cutting layouts and the parts
+/// grouped by size. A `short` reply leaves them out (`shorten`).
+const LONG: [&str; 3] = ["csv", "layouts", "parts"];
+
+/// A cut list's reply as its `reply` field asks: whole (`full`, the default), or `short`, without
+/// the lists that grow with the parts (`LONG`), for a script or an agent whose reader cuts a long
+/// reply: the counts, the sheets, the warnings, the cost and what was saved stay. Run after the
+/// file is saved, which takes them.
+pub fn shorten(entry: &str, params: &Value, result: &mut Value) -> Result<(), String> {
+    if entry != "cutlist" {
+        return Ok(());
+    }
+    match params["reply"].as_str().unwrap_or("full") {
+        "full" => Ok(()),
+        "short" => {
+            if let Some(all) = result.as_object_mut() {
+                for key in LONG {
+                    all.remove(key);
+                }
+            }
+            result["reply"] = json!("short");
+            Ok(())
+        }
+        _ => Err("reply must be full or short".into()),
+    }
+}
+
 /// The file the cut list is to be saved as, from its `file` field (none when that is empty)
 /// and its `format`, `pdf` (the default), `csv`, `labels` (a PDF too) or `dxf` (`save` writes one
 /// file per sheet from it), which gives the ending. A name only, since
@@ -1016,6 +1069,10 @@ pub fn cutlist(
     let trim = millimetres("trim", 10.0, 50.0)?;
     if !matches!(params["diagrams"].as_str().unwrap_or("yes"), "yes" | "no") {
         return Err("diagrams must be yes or no".into());
+    }
+    // checked before anything is saved (`shorten` takes it after the file is written)
+    if !matches!(params["reply"].as_str().unwrap_or("full"), "full" | "short") {
+        return Err("reply must be full or short".into());
     }
     let bodies: Vec<&Value> = (measure["bodies"].as_array())
         .ok_or("inspect.measure returned no bodies")?
@@ -1388,6 +1445,10 @@ Worktop stock,Thickness (mm),Length (mm),Count
     let hollow: Vec<&str> = (params["_hollow"].as_array().into_iter().flatten())
         .filter_map(|name| name.as_str())
         .collect();
+    // The user's bodies shaped like a part but with no material (`without_material`), by name.
+    let no_material: Vec<&str> = (params["_no_material"].as_array().into_iter().flatten())
+        .filter_map(|name| name.as_str())
+        .collect();
     // What the list does not lay out or cannot split heads the CSV, as it heads the PDF, so
     // that it is not missed.
     let mut head = String::new();
@@ -1435,6 +1496,7 @@ Worktop stock,Thickness (mm),Length (mm),Count
         "layouts": layouts,
         "oversize": oversize,
         "hollow": hollow,
+        "no_material": no_material,
         "unused_sheet_sizes": unused,
         "worktops": worktops,
         "banding": banding,
@@ -1450,10 +1512,18 @@ Worktop stock,Thickness (mm),Length (mm),Count
     // (#340): a body the user added is not one of ours.
     list["left_out"] = json!(others);
     // Each part of the message has its share, under the app's 1024 bytes a log line all told:
-    // the hollow bodies first, then what is too big, the sheet sizes unused, the bodies left out.
+    // the parts with no material first, then the hollow bodies, what is too big, the sheet sizes
+    // unused, and the other bodies left out.
     let mut said = Vec::new();
     let plural =
         |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    if !no_material.is_empty() {
+        said.push(format!(
+            "{} with no material, not in the cut list: give them one (Woodwork Material) to list them: {}",
+            plural(no_material.len(), "part", "parts"),
+            crate::some_names(&no_material, 200)
+        ));
+    }
     if !hollow.is_empty() {
         said.push(format!(
             "{} not split into parts, draw them as separate boards or bars: {}",
@@ -1475,11 +1545,15 @@ Worktop stock,Thickness (mm),Length (mm),Count
             crate::some_names(&unused, 80)
         ));
     }
-    if !others.is_empty() {
+    // the parts with no material are already named above
+    let rest: Vec<&str> = (others.iter().copied())
+        .filter(|name| !no_material.contains(name))
+        .collect();
+    if !rest.is_empty() {
         said.push(format!(
             "{} left out of the cut list: {}",
-            plural(others.len(), "body", "bodies"),
-            crate::some_names(&others, 300)
+            plural(rest.len(), "body", "bodies"),
+            crate::some_names(&rest, 300)
         ));
     }
     if !said.is_empty() {

@@ -1488,6 +1488,7 @@ pub type Write<'a> = &'a mut dyn FnMut(&str, &str, &[u8]) -> Result<(), String>;
 
 /// Saves the cut list in `result` as a CSV or PDF file, a PDF of part labels, or a DXF file per
 /// sheet, when its `file` field asks for one, and notes the name (the names for DXF) in the result.
+/// Then shortens the reply when its `reply` field asks for it (`cutlist::shorten`).
 pub fn save(entry: &str, params: &Value, result: &mut Value, write: Write) -> Result<(), String> {
     let refused = |name: &str, reason: String| {
         format!(
@@ -1499,12 +1500,14 @@ pub fn save(entry: &str, params: &Value, result: &mut Value, write: Write) -> Re
             let layouts = result["layouts"].as_array().cloned().unwrap_or_default();
             let names = dxf::files(&name[..name.len() - 4], &layouts);
             let trim = result["trim_mm"].as_f64().unwrap_or(0.0);
+            let mut bytes = 0;
             for (layout, name) in layouts.iter().zip(&names) {
                 let data = dxf::render(layout, trim);
                 write(cutlist::FOLDER, name, data.as_bytes()).map_err(|r| refused(name, r))?;
+                bytes += data.len();
             }
-            result["saved"] = json!(names);
-            return Ok(());
+            saved(result, json!(names), bytes);
+            return cutlist::shorten(entry, params, result);
         }
         let data = match name.to_lowercase().strip_suffix(".pdf") {
             _ if params["format"] == "labels" => pdf::labels::render(result),
@@ -1516,9 +1519,19 @@ pub fn save(entry: &str, params: &Value, result: &mut Value, write: Write) -> Re
                 .to_vec(),
         };
         write(cutlist::FOLDER, &name, &data).map_err(|r| refused(&name, r))?;
-        result["saved"] = json!(name);
+        saved(result, json!(name), data.len());
     }
-    Ok(())
+    cutlist::shorten(entry, params, result)
+}
+
+/// Notes in a saved cut list's reply what was written: the file's name (the names for DXF),
+/// the folder grant it went into (the folder itself is the user's, named by the app's
+/// `plugin.grants`) and its size in bytes (all the files' for DXF), so that a script or an agent
+/// can tell the file is there.
+fn saved(result: &mut Value, names: Value, bytes: usize) {
+    result["saved"] = names;
+    result["saved_folder"] = json!(cutlist::FOLDER);
+    result["saved_bytes"] = json!(bytes);
 }
 
 /// Unix seconds, or 0 without the manifest's clock permission (and in unit tests).
@@ -3056,6 +3069,9 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 .collect()
             };
             let (bar_names, hollow_names) = (names(&bars), names(&hollow));
+            // the parts shaped like ours but with no material (a part split off a board loses
+            // it): left out still, and named apart so the user gives them one
+            let no_material = names(&cutlist::without_material(&measure, &left_out));
             let round_parts = cutlist::round_parts(&rounds);
             // one name off `left_out` for each body listed: a name two bodies share stays
             // named once for the one that is not listed
@@ -3126,6 +3142,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             params["_theirs"] = json!(their_names);
             params["_bars"] = json!(bar_names);
             params["_hollow"] = json!(hollow_names);
+            params["_no_material"] = json!(no_material);
             let params = &params;
             let mut list = cutlist::cutlist(&boards, &local, imperial, params)?;
             list["hardware"] = cutlist::hardware(&ours, &local, &design);

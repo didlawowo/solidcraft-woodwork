@@ -2,7 +2,7 @@
   "id": "woodwork",
   "name": "Woodwork",
   "version": "0.8.0",
-  "description": "Cabinets and furniture in sheet goods: carcass generator and cut list.",
+  "description": "Cabinets and furniture in sheet goods: carcass generator and cut list (sheet layouts, cutting diagrams).",
   "capabilities": ["commands@0.2", "dialog@0.1", "storage@0.1"],
   "updates": {"github": "didlawowo/solidcraft-woodwork"},
   "runtime": {
@@ -218,11 +218,14 @@
         "slots": [{ "kind": "menu", "name": "Cut list" }, { "kind": "ribbon", "name": "Cut list" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/cutlist.svg",
-          "required": ["format", "diagrams"],
+          "required": ["format", "diagrams", "reply"],
           "properties": {
             "format": { "type": "string", "title": "Format", "description": "What Save as writes.", "oneOf": [{"const": "pdf", "title": "PDF"}, {"const": "csv", "title": "CSV"}, {"const": "labels", "title": "Labels (PDF)", "description": "24 stickers on A4."}, {"const": "dxf", "title": "DXF", "description": "A drawing per sheet for a CNC."}], "default": "pdf", "x-solidcraft-visible-when": {"not": {"field": "file", "eq": ""}} },
             "diagrams": { "type": "string", "title": "Cutting diagrams", "description": "A drawing of each sheet in the PDF.", "oneOf": [{"const": "yes", "title": "Yes"}, {"const": "no", "title": "No"}], "default": "yes", "x-solidcraft-visible-when": {"field": "format", "eq": "pdf"} },
-            "file": { "type": "string", "title": "Save as", "description": "Saved in the folder approved at install.", "default": "", "maxLength": 80 }
+            "file": { "type": "string", "title": "Save as", "description": "Saved in the folder approved at install.", "default": "", "maxLength": 80 },
+            "sheets": { "type": "string", "title": "Sheet size by material", "description": "For this cut list only: name = length x width in mm, separated by ; e.g. Birch plywood = 2500x1250. Empty: the sizes of Cut list settings.", "default": "", "maxLength": 2000 },
+            "prices": { "type": "string", "title": "Prices", "description": "For this cut list only: name = price, separated by ; e.g. Birch plywood 18 = 85. Empty: the prices of Cut list settings.", "default": "", "maxLength": 2000 },
+            "reply": { "type": "string", "title": "Reply", "description": "For a script or an agent: short, without the CSV, the cutting layouts or the parts list; the sheet counts, the warnings, the cost and the saved file stay.", "oneOf": [{"const": "full", "title": "Full"}, {"const": "short", "title": "Short"}], "default": "full" }
           }
         }
       },
