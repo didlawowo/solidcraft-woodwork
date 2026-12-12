@@ -195,8 +195,14 @@ fn what_is_not_laid_out_heads_the_first_page_a_dozen_names_at_most() {
     let pdf = render(&listed, "Kitchen", false);
     well_formed(&pdf);
     let text = String::from_utf8_lossy(&pdf);
-    assert!(text.contains("too big for the sheet less its trim: Long side"), "oversize");
-    assert!(text.contains("Hollow bodies, not in this list: Drawer box 0"), "hollow");
+    assert!(
+        text.contains("too big for the sheet less its trim: Long side"),
+        "oversize"
+    );
+    assert!(
+        text.contains("Hollow bodies, not in this list: Drawer box 0"),
+        "hollow"
+    );
     assert!(text.contains("and 28 more"), "the rest counted");
     assert!(!text.contains("Drawer box 12"), "a dozen names at most");
 }

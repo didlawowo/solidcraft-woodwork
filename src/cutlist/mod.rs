@@ -950,7 +950,7 @@ pub fn sheet_sizes(text: &str) -> Result<Vec<(String, [f64; 2])>, String> {
             let (a, b) = side(a).zip(side(b)).ok_or_else(wrong)?;
             if name.trim().is_empty() || ![a, b].iter().all(|v| (100.0..=6000.0).contains(v)) {
                 return Err(format!(
-                    "sheet size `{entry}`: a material, and sides from 100 to 6000 mm"
+                    "sheet size `{entry}` (Cut list settings, Sheet size by material): a material, and sides from 100 to 6000 mm"
                 ));
             }
             Ok((crate::cost::key(name), [a.max(b), a.min(b)]))

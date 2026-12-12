@@ -1492,7 +1492,8 @@ fn a_material_is_laid_out_on_its_own_sheet_size() {
         "Oak = 2500x1250, MDF = 2800x2070",
         "Oak = 2500x1250; oak = 2800x2070",
     ] {
-        assert!(sheet_sizes(wrong).is_err(), "{wrong}");
+        let error = sheet_sizes(wrong).unwrap_err();
+        assert!(error.contains("Sheet size by material"), "{wrong}: {error}");
     }
     let body = |name: &str, material: &str, max: [f64; 3]| json!({"name": name, "material": material, "bbox": {"min": [0, 0, 0], "max": max}});
     let design = json!({"bodies": [

@@ -1498,7 +1498,9 @@ running metres of its section, under *Timber, bought to length* (`timber_metres`
 table of the CSV, by material). A round part (a turned foot: one cylinder face, filling about
 π/4 of its box) goes to the hardware as `Round part, Ø40 x 100 mm, <material>`. A hollow body (a
 drawer box or a frame drawn as one body: under 70 % of its box, flat faces only and ten or more of
-them, so that a board at an angle, an L-shaped part or a tapered leg is not one) is not split into boards: the
+them, so that a board at an angle, an L-shaped part or a tapered leg is not one; a drawer box with a
+hole or a rounded edge is then only named among the bodies left out, and a board at an angle with a
+groove may be taken for one) is not split into boards: the
 reply names it (`hollow`), the message, the head of the CSV and the PDF say to draw it as
 separate parts (the PDF names a dozen, and counts the rest). The sheet sizes by material are
 written `material = length x width`, one material to an entry, entries separated by `;`. A board of yours with `Worktop` in its name (`Kitchen Worktop`)
