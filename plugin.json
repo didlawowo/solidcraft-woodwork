@@ -2,9 +2,9 @@
   "id": "woodwork",
   "name": "Woodwork",
   "version": "0.8.0",
-  "description": "Cabinets and furniture in sheet goods: carcass generator and cut list.",
+  "description": "Caissons et meubles en panneaux : générateur de caissons et liste de débit.",
   "capabilities": ["commands@0.2", "dialog@0.1", "storage@0.1"],
-  "updates": {"github": "TomasDJo/solidcraft-woodwork"},
+  "updates": {"github": "didlawowo/solidcraft-woodwork"},
   "runtime": {
     "module": "woodwork.wasm",
     "data_format": 1,
@@ -409,7 +409,7 @@
         }
       }
     ],
-    "ribbon_groups": [{ "label": "Woodwork settings", "icon": "icons/settings.svg", "entries": ["settings-general", "settings-fronts", "settings-doors", "settings-drawers", "settings-plinth", "settings-joinery", "settings-cutlist", "settings-display"] }],
+    "ribbon_groups": [{ "label": "Réglages Woodwork", "icon": "icons/settings.svg", "entries": ["settings-general", "settings-fronts", "settings-doors", "settings-drawers", "settings-plinth", "settings-joinery", "settings-cutlist", "settings-display"] }],
     "commands": ["sketch.inspect", "model.edges", "parameters.rename", "solid.box", "solid.combine", "solid.move", "occurrence.copy", "solid.cylinder", "solid.extrude", "sketch.line", "solid.chamfer", "solid.pattern.rectangular", "parameters.add", "timeline.group", "timeline.delete", "component.create", "component.activate", "occurrence.move", "occurrence.ground", "component.list", "component.metadata", "component.metadata.set", "component.delete", "parameters.change", "model.mesh", "model.faces", "joint.as_built", "joint.create", "joint.edit", "joint.list", "construct.axis.two_planes", "sketch.create", "sketch.text", "sketch.finish", "joint.limits", "material.list", "material.create", "material.assign", "material.edit", "inspect.measure", "document.inspect", "select.clear", "view.fit", "drawing.list", "drawing.create", "drawing.open", "drawing.close", "drawing.set", "drawing.sheet.add", "drawing.sheet.delete", "drawing.properties.set", "drawing.view.base", "drawing.view.projected", "drawing.dimension.add", "drawing.note.add", "storage.get", "storage.patch", "browser.visibility"],
     "permissions": { "files": [{ "name": "cutlists", "read": false, "write": true }], "clock": true },
     "limits": { "fuel": 20000000000, "memory_mib": 64, "deadline_ms": 30000 }
