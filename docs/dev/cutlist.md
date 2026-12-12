@@ -36,7 +36,7 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   `Theirs`): a bar (solid, at most 150 mm across, three times as long as wide) goes to the cut
   list as `_bars` and is bought by the metre of its material (`timber_metres` keyed by material
   and section); a round part (a cylinder face, filling 70 to 80 % of a square box) is hardware
-  (`cutlist::round_parts`); a hollow body (under 70 % of its box) goes as `_hollow`, named in
+  (`cutlist::round_parts`); a hollow body (under 70 % of its box, ten or more faces, all flat) goes as `_hollow`, named in
   `hollow`, the message and the head of the CSV and the PDF, not split into boards. Each comes
   off `left_out` like a board.
 - A material's own sheet (`sheets` setting, `cutlist::sheet_sizes`, keyed by `cost::key`) is

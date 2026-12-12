@@ -220,14 +220,19 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     let legend =
         "Grain runs along the length. Banded edges: L along the length, W along the width.";
     doc.text(M, doc.y, 9.0, false, GREY, legend);
-    // What the list does not lay out or cannot split heads it, so that it is not missed.
+    // What the list does not lay out or cannot split heads it, so that it is not missed: a
+    // dozen names each, the rest counted, so that the tiles below stay on the first page.
+    let named = |names: Vec<&str>| match names.len() {
+        n if n > 12 => format!("{} and {} more", names[..12].join(", "), n - 12),
+        _ => names.join(", "),
+    };
     let mut warnings = Vec::new();
     let oversize = list["oversize"].as_array().unwrap_or(&none);
     if !oversize.is_empty() {
         let big: Vec<&str> = oversize.iter().filter_map(|p| p["part"].as_str()).collect();
         warnings.push(format!(
             "Not laid out, too big for the sheet less its trim: {}. See the note under the sheets.",
-            big.join(", ")
+            named(big)
         ));
     }
     let hollow = list["hollow"].as_array().unwrap_or(&none);
@@ -235,7 +240,7 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         let names: Vec<&str> = hollow.iter().filter_map(|n| n.as_str()).collect();
         warnings.push(format!(
             "Hollow bodies, not in this list: {}. Draw each as separate parts.",
-            names.join(", ")
+            named(names)
         ));
     }
     for warning in warnings {

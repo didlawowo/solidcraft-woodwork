@@ -1434,6 +1434,14 @@ fn the_users_own_battens_round_parts_and_hollow_bodies_are_told_apart() {
     let body = |name: &str, max: [f64; 3], fill: f64| json!({"name": name, "material": "Épicéa 3 plis", "volume_mm3": fill * max[0] * max[1] * max[2], "bbox": {"min": [0, 0, 0], "max": max}});
     let mut foot = body("Foot", [40.0, 40.0, 100.0], 0.785);
     foot["face_types"] = json!({"cylinder": 1, "plane": 2});
+    let cavity = |mut body: Value, faces: u64| {
+        body["faces"] = json!(faces);
+        body["face_types"] = json!({ "plane": faces });
+        body
+    };
+    let mut tapered = body("Tapered leg", [40.0, 40.0, 400.0], 0.45);
+    tapered["faces"] = json!(12);
+    tapered["face_types"] = json!({"cone": 1, "plane": 11});
     let design = json!({"bodies": [
         body("Side", [19.0, 620.0, 2480.0], 1.0),
         body("Batten", [15.0, 15.0, 600.0], 1.0),
@@ -1443,8 +1451,12 @@ fn the_users_own_battens_round_parts_and_hollow_bodies_are_told_apart() {
         foot,
         // a square foot filling as much of its box, with no curved face, is no round part
         body("Square foot", [40.0, 40.0, 100.0], 0.785),
-        body("Drawer box", [300.0, 600.0, 890.0], 0.16),
-        body("Frame", [25.0, 438.5, 600.0], 0.22),
+        cavity(body("Drawer box", [300.0, 600.0, 890.0], 0.16), 11),
+        cavity(body("Frame", [25.0, 438.5, 600.0], 0.22), 10),
+        // as little of their box, with no cavity: a board at an angle, an L, a tapered leg
+        cavity(body("Board at an angle", [300.0, 400.0, 900.0], 0.1), 6),
+        cavity(body("L part", [19.0, 300.0, 300.0], 0.5), 8),
+        tapered,
         json!({"name": "Stand-in", "material": "Default", "volume_mm3": 1.0, "bbox": {"min": [0, 0, 0], "max": [300, 600, 890]}}),
     ]});
     let out = left_out(&design, &[]);
@@ -1476,6 +1488,9 @@ fn a_material_is_laid_out_on_its_own_sheet_size() {
         "= 2500x1250",
         "Oak = 50x1250",
         "Oak = 9000x1250",
+        // separated by commas, not `;`, and a material given twice
+        "Oak = 2500x1250, MDF = 2800x2070",
+        "Oak = 2500x1250; oak = 2800x2070",
     ] {
         assert!(sheet_sizes(wrong).is_err(), "{wrong}");
     }
@@ -1543,8 +1558,8 @@ fn the_users_battens_are_bought_by_the_metre_of_their_material() {
         body("Batten 2", [15.0, 15.0, 600.0]),
         body("Post", [40.0, 40.0, 301.0]),
         body("Side", [19.0, 620.0, 900.0]),
-        // a board that shares a bar's name stays on the sheets
-        body("Post", [19.0, 400.0, 600.0]),
+        // a board that shares a bar's name stays on the sheets, a narrow one too
+        body("Post", [19.0, 100.0, 600.0]),
     ]});
     let options = json!({"_bars": ["Batten 1", "Batten 2", "Post"], "_theirs": ["Side", "Post"]});
     let list = cutlist(&design, &BTreeMap::new(), false, &options).unwrap();

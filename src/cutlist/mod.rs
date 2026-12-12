@@ -1,7 +1,7 @@
 //! Cut list from `inspect.measure`, in mm or in inches as fractions.
 
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Millimetres as inches to the nearest 1/32: `23 1/4`, `3/4`, `24`.
 fn inches(mm: f64) -> String {
@@ -301,7 +301,9 @@ pub fn theirs<'a>(measure: &'a Value, left_out: &[&str], kind: Theirs) -> Vec<&'
 }
 
 /// A body's kind (`Theirs`), or none: a body in the app's `Default` material (a stand-in, #334),
-/// or one that is none of those (a solid block).
+/// or one that is none of those (a solid block). A hollow body is a box with a cavity: flat faces
+/// only, ten or more (a frame's, a drawer box's), so that a board standing at an angle (six), an
+/// L-shaped part (eight), a gusset or a tapered leg, which fill as little of their box, are none.
 // ponytail: read from the box, so a part standing at an angle is none of them
 fn kind_of(body: &Value) -> Option<Theirs> {
     let material = body["material"].as_str().unwrap_or_default();
@@ -322,11 +324,14 @@ fn kind_of(body: &Value) -> Option<Theirs> {
     let fill = body["volume_mm3"].as_f64()? / (thick * wide * long);
     let solid = fill >= 0.8;
     let curved = (body["face_types"]["cylinder"].as_u64()).is_some_and(|n| n > 0);
+    let types = body["face_types"].as_object();
+    let flat = types.is_some_and(|t| t.iter().all(|(k, n)| k == "plane" || n.as_u64() == Some(0)));
+    let boxed = flat && body["faces"].as_u64().is_some_and(|n| n >= 10);
     Some(match () {
         _ if solid && thick <= 50.0 && wide >= 2.0 * thick => Theirs::Board,
         _ if curved && wide - thick <= 0.5 && (0.7..0.8).contains(&fill) => Theirs::Round,
         _ if solid && wide <= 150.0 && long >= 3.0 * wide => Theirs::Bar,
-        _ if fill < 0.7 => Theirs::Hollow,
+        _ if fill < 0.7 && boxed => Theirs::Hollow,
         _ => return None,
     })
 }
@@ -932,9 +937,13 @@ pub fn sheet_sizes(text: &str) -> Result<Vec<(String, [f64; 2])>, String> {
         .filter(|e| !e.is_empty());
     entries
         .map(|entry| {
-            let wrong =
-                || format!("sheet size `{entry}`: write it as material = length x width, in mm");
+            let wrong = || {
+                format!("sheet size `{entry}` (Cut list settings, Sheet size by material): write it as material = length x width, in mm, one material to an entry, separated by ;")
+            };
             let (name, size) = entry.rsplit_once('=').ok_or_else(wrong)?;
+            if name.contains('=') {
+                return Err(wrong());
+            }
             let size = size.replace(['×', 'X', '*'], "x").replace(',', ".");
             let (a, b) = size.split_once('x').ok_or_else(wrong)?;
             let side = |v: &str| v.trim().trim_end_matches("mm").trim().parse::<f64>().ok();
@@ -946,7 +955,16 @@ pub fn sheet_sizes(text: &str) -> Result<Vec<(String, [f64; 2])>, String> {
             }
             Ok((crate::cost::key(name), [a.max(b), a.min(b)]))
         })
-        .collect()
+        .collect::<Result<Vec<_>, String>>()
+        .and_then(|sizes| {
+            let mut seen = BTreeSet::new();
+            match sizes.iter().find(|(name, _)| !seen.insert(name.as_str())) {
+                Some((name, _)) => Err(format!(
+                    "sheet size: `{name}` is given twice (Cut list settings, Sheet size by material)"
+                )),
+                None => Ok(sizes),
+            }
+        })
 }
 
 /// `local` holds the sizes of the turned bodies, measured in their own component. `params` is
@@ -1176,8 +1194,10 @@ pub fn cutlist(
             // A worktop, or solid timber (a base's frame): bought to length. A worktop in a sheet
             // material is laid out on the sheets like a board (#295).
             let sheet = crate::material::SHEETS.contains(&material.as_str());
-            // a bar of the user's goes by its name; a board that shares it keeps to the sheets
-            let bar_sized = mm(*w) <= 150.0 && mm(*l) >= 3.0 * mm(*w);
+            // a bar of the user's goes by its name; a board that shares it (by `kind_of`'s
+            // test) keeps to the sheets
+            let (bt, bw) = (mm(*t), mm(*w));
+            let bar_sized = !(bt <= 50.0 && bw >= 2.0 * bt) && bw <= 150.0 && mm(*l) >= 3.0 * bw;
             let timbered = material == crate::material::TIMBER.0
                 || (bar_sized && bars.contains(&name.as_str()));
             let bought = match worktop(name) {

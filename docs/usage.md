@@ -1492,13 +1492,16 @@ thick, and solid (at least 80 % of its box, so a drilled or rebated board is one
 drawer box drawn as one body is not). It is listed under its material's name, at its box's
 size, with no banding; one standing at an angle, a pane named `... glass` and a foot named
 `... Leg 1` or `... Caster 1` stay out. A body of your own material that is a bar (solid, at most
-150 mm across and three times as long as its width: a batten, a post) is bought to length in
+150 mm across and three times as long as its width: a batten, a post) and not a board by the rule
+above (a flat batten, 18 x 45, is a board, laid out on the sheets) is bought to length in
 running metres of its section, under *Timber, bought to length* (`timber_metres`, and the Timber
 table of the CSV, by material). A round part (a turned foot: one cylinder face, filling about
 π/4 of its box) goes to the hardware as `Round part, Ø40 x 100 mm, <material>`. A hollow body (a
-drawer box or a frame drawn as one body, under 70 % of its box) is not split into boards: the
+drawer box or a frame drawn as one body: under 70 % of its box, flat faces only and ten or more of
+them, so that a board at an angle, an L-shaped part or a tapered leg is not one) is not split into boards: the
 reply names it (`hollow`), the message, the head of the CSV and the PDF say to draw it as
-separate parts. A board of yours with `Worktop` in its name (`Kitchen Worktop`)
+separate parts (the PDF names a dozen, and counts the rest). The sheet sizes by material are
+written `material = length x width`, one material to an entry, entries separated by `;`. A board of yours with `Worktop` in its name (`Kitchen Worktop`)
 is bought to length like one. A design with none of Woodwork's own boards has no boards to list: the reply is
 empty and names the bodies it left out all the same. In a design set to inches or feet it lists
 inches as fractions to 1/32. It also:
