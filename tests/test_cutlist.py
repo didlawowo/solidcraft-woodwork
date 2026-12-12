@@ -340,3 +340,41 @@ def test_a_board_with_hundreds_of_holes_is_still_listed(approval):
         again = next(p for p in listed["parts"] if row["parts"][0] in p["parts"])
         assert (again["length"], again["width"], again["thickness"], again["qty"]) == \
             (row["length"], row["width"], row["thickness"], row["qty"]), (row, again)
+
+
+def test_the_users_own_side_bar_foot_and_drawer_box(approval):
+    # Bodies drawn by hand in a material: a side longer than the dialog's sheet, a batten, a
+    # turned foot and a drawer box shelled from a block. The side is laid out on its material's
+    # own sheet size, the batten bought by the metre, the foot is hardware, and the drawer box is
+    # named as a hollow body to draw as separate parts.
+    box = lambda name, size, corner: {"command": "solid.box", "params": {
+        "length": f"{size[0]} mm", "width": f"{size[1]} mm", "height": f"{size[2]} mm",
+        "corner": corner, "name": name, "body_name": name}}
+    bodies = [box("Side", (2450, 620, 19), [0, 0, 0]),
+              box("Batten", (600, 15, 15), [0, 1000, 0]),
+              {"command": "solid.cylinder", "params": {"diameter": "40 mm", "height": "100 mm",
+               "base": [0, 2000, 0], "name": "Foot", "body_name": "Foot"}},
+              box("Drawer box", (600, 300, 890), [0, 3000, 0]),
+              {"command": "solid.shell", "params": {"body": "Drawer box", "thickness": "19 mm",
+                                                    "faces": [[300, 3150, 890]]}},
+              {"command": "material.assign", "params": {
+                  "bodies": ["Side", "Batten", "Foot", "Drawer box"], "material": "Oak"}}]
+    plain, sized = (r["result"] for r in designed(
+        approval, {}, [*bodies, plugin(approval, "cutlist"),
+                       setting(approval, {"sheets": "Oak = 2500x1250"}),
+                       plugin(approval, "cutlist")])[-2:])
+    # on the dialog's sheet the side does not fit, and heads the CSV
+    assert [p["part"] for p in plain["oversize"]] == ["Side"], plain["oversize"]
+    assert plain["csv"].startswith("Not laid out"), plain["csv"][:200]
+    # on its material's sheet it does
+    assert sized["oversize"] == [], sized["oversize"]
+    assert [(s["material"], s["size_mm"]) for s in sized["sheets"]] == [("Oak", [2500.0, 1250.0])], sized["sheets"]
+    for listed in (plain, sized):
+        parts = [n for p in listed["parts"] for n in p["parts"]]
+        assert "Side" in parts and "Batten" in parts, parts
+        assert [(t["material"], t["thickness_mm"], t["width_mm"]) for t in listed["timber_metres"]] == [("Oak", 15.0, 15.0)], listed["timber_metres"]
+        assert {"item": "Round part, Ø40 x 100 mm, Oak", "qty": 1} in listed["hardware"], listed["hardware"]
+        assert listed["hollow"] == ["Drawer box"], listed["hollow"]
+        assert listed["left_out"] == [], listed["left_out"]
+        assert "Drawer box" in listed["message"], listed["message"]
+        assert "Hollow bodies" in listed["csv"], listed["csv"]

@@ -1428,3 +1428,191 @@ fn the_users_own_boards_are_listed_by_their_material() {
             && crate::material::grained("Laminated pine")
     );
 }
+
+#[test]
+fn the_users_own_battens_round_parts_and_hollow_bodies_are_told_apart() {
+    let body = |name: &str, max: [f64; 3], fill: f64| json!({"name": name, "material": "Épicéa 3 plis", "volume_mm3": fill * max[0] * max[1] * max[2], "bbox": {"min": [0, 0, 0], "max": max}});
+    let mut foot = body("Foot", [40.0, 40.0, 100.0], 0.785);
+    foot["face_types"] = json!({"cylinder": 1, "plane": 2});
+    let cavity = |mut body: Value, faces: u64| {
+        body["faces"] = json!(faces);
+        body["face_types"] = json!({ "plane": faces });
+        body
+    };
+    let mut tapered = body("Tapered leg", [40.0, 40.0, 400.0], 0.45);
+    tapered["faces"] = json!(12);
+    tapered["face_types"] = json!({"cone": 1, "plane": 11});
+    let design = json!({"bodies": [
+        body("Side", [19.0, 620.0, 2480.0], 1.0),
+        body("Batten", [15.0, 15.0, 600.0], 1.0),
+        body("Post", [40.0, 40.0, 301.0], 1.0),
+        // too short for a length of timber: a block, left out
+        body("Block", [40.0, 40.0, 100.0], 1.0),
+        foot,
+        // a square foot filling as much of its box, with no curved face, is no round part
+        body("Square foot", [40.0, 40.0, 100.0], 0.785),
+        cavity(body("Drawer box", [300.0, 600.0, 890.0], 0.16), 11),
+        cavity(body("Frame", [25.0, 438.5, 600.0], 0.22), 10),
+        // as little of their box, with no cavity: a board at an angle, an L, a tapered leg
+        cavity(body("Board at an angle", [300.0, 400.0, 900.0], 0.1), 6),
+        cavity(body("L part", [19.0, 300.0, 300.0], 0.5), 8),
+        tapered,
+        json!({"name": "Stand-in", "material": "Default", "volume_mm3": 1.0, "bbox": {"min": [0, 0, 0], "max": [300, 600, 890]}}),
+    ]});
+    let out = left_out(&design, &[]);
+    let kind = |k: Theirs| names_of(&theirs(&design, &out, k)).join(", ");
+    assert_eq!(kind(Theirs::Board), "Side");
+    assert_eq!(kind(Theirs::Bar), "Batten, Post");
+    assert_eq!(kind(Theirs::Round), "Foot");
+    assert_eq!(kind(Theirs::Hollow), "Drawer box, Frame");
+    let rounds = theirs(&design, &out, Theirs::Round);
+    assert_eq!(
+        round_parts(&[rounds[0], rounds[0]]),
+        [json!({"item": "Round part, Ø40 x 100 mm, Épicéa 3 plis", "qty": 2})]
+    );
+}
+
+#[test]
+fn a_material_is_laid_out_on_its_own_sheet_size() {
+    assert_eq!(
+        sheet_sizes("Épicéa 3 plis = 2500x1250;\n mélaminé  BLANC=2070 × 2800 mm"),
+        Ok(vec![
+            ("épicéa 3 plis".into(), [2500.0, 1250.0]),
+            ("mélaminé blanc".into(), [2800.0, 2070.0]),
+        ])
+    );
+    assert_eq!(sheet_sizes(" ; "), Ok(vec![]));
+    for wrong in [
+        "Oak 2500x1250",
+        "Oak = 2500",
+        "= 2500x1250",
+        "Oak = 50x1250",
+        "Oak = 9000x1250",
+        // separated by commas, not `;`, and a material given twice
+        "Oak = 2500x1250, MDF = 2800x2070",
+        "Oak = 2500x1250; oak = 2800x2070",
+    ] {
+        let error = sheet_sizes(wrong).unwrap_err();
+        assert!(error.contains("Sheet size by material"), "{wrong}: {error}");
+    }
+    let body = |name: &str, material: &str, max: [f64; 3]| json!({"name": name, "material": material, "bbox": {"min": [0, 0, 0], "max": max}});
+    let design = json!({"bodies": [
+        body("Side L", "Spruce", [19.0, 620.0, 2480.0]),
+        body("Side R", "Spruce", [19.0, 620.0, 2480.0]),
+        body("Shelf", "MDF", [18.0, 400.0, 600.0]),
+    ]});
+    // on the dialog's 2440 x 1220 the sides are too long
+    let list = cutlist(&design, &BTreeMap::new(), false, &json!({})).unwrap();
+    assert_eq!(list["oversize"].as_array().unwrap().len(), 2);
+    assert!(list["csv"].as_str().unwrap().starts_with(
+        "Not laid out,Material,Thickness (mm),Length (mm),Width (mm),Reason\n\"Side L\",\"Spruce\",19,2480,620,"
+    ));
+    assert!(list["message"]
+        .as_str()
+        .unwrap()
+        .starts_with("2 parts not laid out, too big for the sheet: Side L, Side R"));
+    // on spruce's own 2500 x 1250 they are laid out, two to a sheet with 3 mm trimmed off
+    let options = json!({"sheets": "spruce = 2500x1250; Birch = 2500x1250", "trim": 3});
+    let list = cutlist(&design, &BTreeMap::new(), false, &options).unwrap();
+    assert_eq!(list["oversize"], json!([]));
+    let sheet = |material: &str| {
+        let sheets = list["sheets"].as_array().unwrap();
+        sheets
+            .iter()
+            .find(|s| s["material"] == material)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        (&sheet("Spruce")["sheets"], &sheet("Spruce")["size_mm"]),
+        (&json!(1), &json!([2500.0, 1250.0]))
+    );
+    assert_eq!(sheet("MDF")["size_mm"], json!([2440.0, 1220.0]));
+    assert_eq!(list["sheet_mm"], json!([2440.0, 1220.0]));
+    let spruce = list["layouts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["material"] == "Spruce")
+        .unwrap();
+    assert_eq!(spruce["size"], json!([2500.0, 1250.0]));
+    // a size for a material none of the boards is in is told, likely a misspelt name
+    assert_eq!(list["unused_sheet_sizes"], json!(["birch"]));
+    assert!(list["message"]
+        .as_str()
+        .unwrap()
+        .contains("sheet sizes for no material of the boards: birch"));
+    assert!(cutlist(
+        &design,
+        &BTreeMap::new(),
+        false,
+        &json!({"sheets": "Spruce = big"})
+    )
+    .is_err());
+}
+
+#[test]
+fn the_users_battens_are_bought_by_the_metre_of_their_material() {
+    let body = |name: &str, max: [f64; 3]| json!({"name": name, "material": "Épicéa 3 plis", "bbox": {"min": [0, 0, 0], "max": max}});
+    let design = json!({"bodies": [
+        body("Batten 1", [15.0, 15.0, 600.0]),
+        body("Batten 2", [15.0, 15.0, 600.0]),
+        body("Post", [40.0, 40.0, 301.0]),
+        body("Side", [19.0, 620.0, 900.0]),
+        // a board that shares a bar's name stays on the sheets, a narrow one too
+        body("Post", [19.0, 100.0, 600.0]),
+    ]});
+    let options = json!({"_bars": ["Batten 1", "Batten 2", "Post"], "_theirs": ["Side", "Post"]});
+    let list = cutlist(&design, &BTreeMap::new(), false, &options).unwrap();
+    assert_eq!(
+        list["timber_metres"],
+        json!([
+            {"material": "Épicéa 3 plis", "section": "15 x 15 mm", "thickness_mm": 15.0, "width_mm": 15.0, "metres": 1.2},
+            {"material": "Épicéa 3 plis", "section": "40 x 40 mm", "thickness_mm": 40.0, "width_mm": 40.0, "metres": 0.301},
+        ])
+    );
+    // only the side is laid out on a sheet
+    let laid: Vec<&Value> = (list["layouts"].as_array().unwrap().iter())
+        .flat_map(|l| l["parts"].as_array().unwrap())
+        .map(|p| &p["part"])
+        .collect();
+    assert_eq!(laid.len(), 2);
+    assert!(laid.contains(&&json!("Side")) && laid.contains(&&json!("Post")));
+    assert!(list["csv"]
+        .as_str()
+        .unwrap()
+        .contains("\"Épicéa 3 plis\",15 x 15 mm,1.2\n"));
+}
+
+#[test]
+fn hollow_bodies_head_the_csv_and_the_message_stays_under_the_log_limit() {
+    // 160 long names with accents, hollow and left out, and 40 boards too long for the sheet
+    let names: Vec<String> = (0..160)
+        .map(|i| format!("Caisson de tiroir creusé numéro {i} — façade"))
+        .collect();
+    let mut bodies = vec![
+        json!({"name": "Side", "material": "MDF", "bbox": {"min": [0, 0, 0], "max": [18, 400, 600]}}),
+    ];
+    for i in 0..40 {
+        bodies.push(json!({"name": format!("Côté très long numéro {i} — épicéa"), "material": "MDF", "bbox": {"min": [0, 0, 0], "max": [18, 620, 2480]}}));
+    }
+    let design = json!({ "bodies": bodies });
+    let options = json!({"_hollow": names[..80], "_left_out": names[80..], "sheets": "Épicéa trois plis à lamelles croisées = 2500x1250"});
+    let list = cutlist(&design, &BTreeMap::new(), false, &options).unwrap();
+    let csv = list["csv"].as_str().unwrap();
+    assert!(csv.starts_with("Not laid out,"));
+    assert!(csv.contains("\n\nHollow bodies: draw them as separate parts\n\"Caisson de tiroir creusé numéro 0 — façade\"\n"));
+    assert_eq!(list["hollow"].as_array().unwrap().len(), 80);
+    assert_eq!(list["oversize"].as_array().unwrap().len(), 40);
+    let message = list["message"].as_str().unwrap();
+    assert!(message.starts_with("80 hollow bodies not split into parts"));
+    for part in [
+        "parts not laid out",
+        "sheet sizes for no material",
+        "80 bodies left out",
+    ] {
+        assert!(message.contains(part), "{part}: {message}");
+    }
+    assert!(message.len() < 1024, "{} bytes", message.len());
+    assert!(crate::log_line(message).len() <= crate::LOG_MAX);
+}

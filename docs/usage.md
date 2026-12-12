@@ -1491,7 +1491,19 @@ material of your own (not the app's `Default`), at most 50 mm thick, at least tw
 thick, and solid (at least 80 % of its box, so a drilled or rebated board is one, a frame or a
 drawer box drawn as one body is not). It is listed under its material's name, at its box's
 size, with no banding; one standing at an angle, a pane named `... glass` and a foot named
-`... Leg 1` or `... Caster 1` stay out. A board of yours with `Worktop` in its name (`Kitchen Worktop`)
+`... Leg 1` or `... Caster 1` stay out. A body of your own material that is a bar (solid, at most
+150 mm across and three times as long as its width: a batten, a post) and not a board by the rule
+above (a flat batten, 18 x 45, is a board, laid out on the sheets) is bought to length in
+running metres of its section, under *Timber, bought to length* (`timber_metres`, and the Timber
+table of the CSV, by material). A round part (a turned foot: one cylinder face, filling about
+π/4 of its box) goes to the hardware as `Round part, Ø40 x 100 mm, <material>`. A hollow body (a
+drawer box or a frame drawn as one body: under 70 % of its box, flat faces only and ten or more of
+them, so that a board at an angle, an L-shaped part or a tapered leg is not one; a drawer box with a
+hole or a rounded edge is then only named among the bodies left out, and a board at an angle with a
+groove may be taken for one) is not split into boards: the
+reply names it (`hollow`), the message, the head of the CSV and the PDF say to draw it as
+separate parts (the PDF names a dozen, and counts the rest). The sheet sizes by material are
+written `material = length x width`, one material to an entry, entries separated by `;`. A board of yours with `Worktop` in its name (`Kitchen Worktop`)
 is bought to length like one. A design with none of Woodwork's own boards has no boards to list: the reply is
 empty and names the bodies it left out all the same. In a design set to inches or feet it lists
 inches as fractions to 1/32. It also:
@@ -1560,10 +1572,13 @@ Give your prices in **Woodwork settings** (Cut list settings), in **Prices**, as
     Birch plywood 18 = 80; Birch plywood 6 = 35; Banding = 0.5; Hinge = 3.2; Drawer slide = 12
 
 - **A sheet** is priced per sheet, by its material and thickness in mm, as the sheets to buy
-  name it: `White melamine 18` and `White melamine 6` are two prices.
+  name it: `White melamine 18` and `White melamine 6` are two prices. A material whose name
+  already says its thickness (`Back 5 mm`) is priced by its name alone, `Back 5 mm = 20` (the
+  old `Back 5 mm 5` still works).
 - **Banding** is one price a metre, for the metres the list adds up (waste included).
 - **Timber** (a base's timber frame) is priced per running metre of its section,
-  thickness by width in mm: `Timber 48x98 = 3.5` (or `Timber 48 x 98`).
+  thickness by width in mm: `Timber 48x98 = 3.5` (or `Timber 48 x 98`). Bars of your own are
+  priced by their material instead: `Spruce 15x15 = 1.2`.
 - **Hardware** is priced a piece. The entry whose name an item starts with prices it, the
   longest one if several do: `Hinge` prices every hinge line, and `Drawer slide, full extension`
   goes before `Drawer slide`. Upper or lower case doesn't matter.
@@ -1587,9 +1602,17 @@ saw: every cut runs right across the piece it is made in. A part of a material w
 keeps its length along the sheet's length; any other part may be turned. Parts are laid out at
 the size the list shows, so at the cut size when **Sizes** is Cut. A corner cabinet's one-piece L-shaped bottom, top and shelves take their whole square, as they are cut on a panel saw, but the PDF's diagrams and the DXF draw their real L outline, the open corner at the part's far corner (turn or flip the board to match): it is cut out with a jigsaw or track saw afterwards, and nothing else is laid out there. An L board bigger than the sheet stays in the oversize list; Split in two makes it fit. The diagonal corner's boards are drawn whole. A part that is too big for
 the sheet less its trim (or fits only with its grain across the sheet) is not laid out: the
-reply lists it under `oversize` with the reason, and the PDF names it under the sheets to buy.
+reply lists it under `oversize` with the reason, the PDF names it under the sheets to buy and
+at its head, and the CSV opens on a *Not laid out* table of them.
 Sheet sizes, kerf and trim are metric mm: a 4 x 8 ft sheet is 2438.4 x 1219.2 mm, so pick
 2440 x 1220 and leave the trim on.
+
+**Sheet size by material** gives a material its own sheet, as `material = length x width` in mm
+separated by `;`: `Spruce 3-ply = 2500x1250; White melamine = 2800x2070`. Upper or lower case
+doesn't matter, `×` and a decimal comma work too, and each side is 100 to 6000 mm. The other
+materials keep the **Sheet size**. Each line of the sheets to buy carries its `size_mm`, and
+the PDF gives a material's sheet size beside its count when it differs. A size for a material
+none of the boards is in is told in the message (`unused_sheet_sizes`): mind the spelling.
 
 Among Woodwork's own boards, one whose name contains `Worktop` in oak or another
 material that is not a sheet material is not sheet stock: it

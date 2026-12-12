@@ -3042,10 +3042,28 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // The user's own bodies that are boards all the same (a material of their own, thin
             // and solid) are listed with ours, and no longer left out.
             let theirs = cutlist::their_boards(&measure, &left_out);
-            // one name off `left_out` for each board listed: a name two bodies share stays
-            // named once for the one that is not a board
+            // Their lengths of timber (a batten, a post) too, bought by the metre; their round
+            // parts (a turned foot) go with the hardware, and their hollow bodies (a drawer box
+            // made as one body) are named apart, to be drawn as separate parts.
+            let bars = cutlist::theirs(&measure, &left_out, cutlist::Theirs::Bar);
+            let rounds = cutlist::theirs(&measure, &left_out, cutlist::Theirs::Round);
+            let hollow = cutlist::theirs(&measure, &left_out, cutlist::Theirs::Hollow);
+            let names = |bodies: &[&Value]| -> Vec<String> {
+                (bodies
+                    .iter()
+                    .filter_map(|b| b["name"].as_str())
+                    .map(String::from))
+                .collect()
+            };
+            let (bar_names, hollow_names) = (names(&bars), names(&hollow));
+            let round_parts = cutlist::round_parts(&rounds);
+            // one name off `left_out` for each body listed: a name two bodies share stays
+            // named once for the one that is not listed
             let mut left_out = left_out;
-            for name in theirs.iter().filter_map(|b| b["name"].as_str()) {
+            let listed = (theirs.iter().chain(&bars).chain(&rounds).chain(&hollow))
+                .filter_map(|b| b["name"].as_str())
+                .collect::<Vec<_>>();
+            for name in listed {
                 if let Some(i) = left_out.iter().position(|n| *n == name) {
                     left_out.remove(i);
                 }
@@ -3053,7 +3071,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let their_names: Vec<&str> = theirs.iter().filter_map(|b| b["name"].as_str()).collect();
             let mut boards = ours.clone();
             if let Some(list) = boards["bodies"].as_array_mut() {
-                list.extend(theirs.into_iter().cloned());
+                list.extend(theirs.into_iter().chain(bars).cloned());
             }
             // ponytail: one more command per turned board, so a design with more than about
             // 250 boards standing at an angle runs into the 256-command limit.
@@ -3106,9 +3124,14 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             params["_left_out"] = json!(left_out);
             // the user's own boards, whose material's grain is guessed by its name
             params["_theirs"] = json!(their_names);
+            params["_bars"] = json!(bar_names);
+            params["_hollow"] = json!(hollow_names);
             let params = &params;
             let mut list = cutlist::cutlist(&boards, &local, imperial, params)?;
             list["hardware"] = cutlist::hardware(&ours, &local, &design);
+            if let Some(items) = list["hardware"].as_array_mut() {
+                items.extend(round_parts);
+            }
             // Doors that meet another cabinet's front when both are open (#140), also in the CSV.
             // Every body counts here, ours or not (#334): the front beside a cabinet is often the
             // user's own panel, and that is what the door swings into.

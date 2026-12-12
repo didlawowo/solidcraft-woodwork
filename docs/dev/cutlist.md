@@ -32,6 +32,17 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   to the cut list as `_theirs`: their material's grain is guessed by its name
   (`material::grained`), while ours keep `GRAINED`. They are not banded, not drilled in the DXF
   and, with `Worktop` in their name (`Kitchen Worktop`), bought to length.
+  The rest of the user's bodies are sorted by `cutlist::theirs` and its `kind_of` (a
+  `Theirs`): a bar (solid, at most 150 mm across, three times as long as wide) goes to the cut
+  list as `_bars` and is bought by the metre of its material (`timber_metres` keyed by material
+  and section); a round part (a cylinder face, filling 70 to 80 % of a square box) is hardware
+  (`cutlist::round_parts`); a hollow body (under 70 % of its box, ten or more faces, all flat) goes as `_hollow`, named in
+  `hollow`, the message and the head of the CSV and the PDF, not split into boards. Each comes
+  off `left_out` like a board.
+- A material's own sheet (`sheets` setting, `cutlist::sheet_sizes`, keyed by `cost::key`) is
+  used for its layouts, its sheet count and its yield; `sheet_mm` stays the dialog's size, and
+  each line of `sheets` carries its `size_mm`. The message is put together from capped parts
+  (hollow, oversize, unused sizes, left out) and `lib.rs` still cuts it at the log limit.
 
 - The cut list measures a board by its world bounding box when the board fills that box, and
   otherwise (an open door, a turned cabinet) by `model.mesh` in the body's own component: one

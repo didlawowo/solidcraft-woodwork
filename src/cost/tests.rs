@@ -120,3 +120,36 @@ fn one_sheet_is_a_sheet() {
     assert_eq!(cost["lines"][0]["unit"], "sheets"); // 3 of 18 mm
     assert_eq!(cost["lines"][1]["unit"], "sheet"); // 1 of 6 mm
 }
+
+#[test]
+fn a_material_named_with_its_thickness_is_not_named_twice() {
+    let list = json!({
+        "sheets": [
+            {"material": "Fond 5 mm", "thickness_mm": 5.0, "sheets": 2},
+            {"material": "Chêne", "thickness_mm": 17.0, "sheets": 1},
+            {"material": "Épicéa 3 plis", "thickness_mm": 19.0, "sheets": 3},
+        ],
+        "timber_metres": [{"material": "Épicéa 3 plis", "thickness_mm": 15.0, "width_mm": 15.0, "metres": 7.2}],
+    });
+    // the old name with its thickness still finds its price
+    let cost = estimate(
+        &list,
+        "Fond 5 mm 5 = 20; Chêne 17 = 90; Épicéa 3 plis 15x15 = 1",
+    )
+    .unwrap();
+    let items: Vec<&Value> = (cost["lines"].as_array().unwrap().iter())
+        .map(|l| &l["item"])
+        .collect();
+    assert_eq!(
+        items,
+        [
+            &json!("Fond 5 mm"),
+            &json!("Chêne 17"),
+            &json!("Épicéa 3 plis 19"),
+            &json!("Épicéa 3 plis 15x15")
+        ]
+    );
+    assert_eq!(cost["lines"][0]["total"], json!(40.0));
+    assert_eq!(cost["lines"][3]["total"], json!(7.2));
+    assert_eq!(cost["missing"], json!(["Épicéa 3 plis 19 = ?"]));
+}

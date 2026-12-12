@@ -1,7 +1,7 @@
 //! Cut list from `inspect.measure`, in mm or in inches as fractions.
 
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Millimetres as inches to the nearest 1/32: `23 1/4`, `3/4`, `24`.
 fn inches(mm: f64) -> String {
@@ -267,38 +267,97 @@ pub fn left_out<'a>(measure: &'a Value, files: &[&str]) -> Vec<&'a str> {
 // in its name (`Kitchen Worktop`) is bought to length like ours, and the DXF files give
 // it an outline with no holes.
 pub fn their_boards<'a>(measure: &'a Value, left_out: &[&str]) -> Vec<&'a Value> {
+    theirs(measure, left_out, Theirs::Board)
+}
+
+/// What a body of the user's own is, read from its box and volume (`theirs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Theirs {
+    /// a board (`their_boards`), listed and laid out with ours
+    Board,
+    /// a length of timber: solid, too narrow for a board, and at least three times as long as
+    /// it is wide (a batten, a post), bought by the metre of its section
+    Bar,
+    /// a round part: a cylinder (a turned foot, a dowel), two sides alike and filling about
+    /// π/4 of its box, counted with the hardware
+    Round,
+    /// a hollow body: a box or a frame made as one body (less than 70 % of its box), which the
+    /// list cannot split into its boards and names instead
+    Hollow,
+}
+
+/// The bodies of the user's own (`left_out`'s) that are of `kind` (`kind_of`), a glass pane or a
+/// foot of ours by its name aside (dropped further on, they stay named in `left_out`).
+pub fn theirs<'a>(measure: &'a Value, left_out: &[&str], kind: Theirs) -> Vec<&'a Value> {
     let bodies = measure["bodies"].as_array().into_iter().flatten();
     bodies
         .filter(|b| b["name"].as_str().is_some_and(|n| left_out.contains(&n)))
-        // a glass pane or a foot (by its name) is dropped from the list further on, so it stays
-        // named in `left_out` rather than disappear
         .filter(|b| {
             let name = b["name"].as_str().unwrap_or_default();
             !crate::fittings::is_foot(name) && !crate::fittings::is_glass(name)
         })
-        .filter(|b| plain_board(b))
+        .filter(|b| kind_of(b) == Some(kind))
         .collect()
 }
 
-fn plain_board(body: &Value) -> bool {
+/// A body's kind (`Theirs`), or none: a body in the app's `Default` material (a stand-in, #334),
+/// or one that is none of those (a solid block). A hollow body is a box with a cavity: flat faces
+/// only, ten or more (a frame's, a drawer box's), so that a board standing at an angle (six), an
+/// L-shaped part (eight), a gusset or a tapered leg, which fill as little of their box, are none.
+// ponytail: read from the box, so a part standing at an angle is none of them
+fn kind_of(body: &Value) -> Option<Theirs> {
     let material = body["material"].as_str().unwrap_or_default();
     if material.is_empty() || material == "Default" {
-        return false;
+        return None;
     }
     let mut sides = [0.0; 3];
     for (i, side) in sides.iter_mut().enumerate() {
-        match (
-            body["bbox"]["max"][i].as_f64(),
-            body["bbox"]["min"][i].as_f64(),
-        ) {
-            (Some(max), Some(min)) => *side = max - min,
-            _ => return false,
-        }
+        let max = body["bbox"]["max"][i].as_f64()?;
+        let min = body["bbox"]["min"][i].as_f64()?;
+        *side = max - min;
     }
     sides.sort_by(f64::total_cmp);
     let [thick, wide, long] = sides;
-    let solid = (body["volume_mm3"].as_f64()).is_some_and(|v| v >= 0.8 * thick * wide * long);
-    thick > 0.0 && thick <= 50.0 && wide >= 2.0 * thick && solid
+    if thick <= 0.0 {
+        return None;
+    }
+    let fill = body["volume_mm3"].as_f64()? / (thick * wide * long);
+    let solid = fill >= 0.8;
+    let curved = (body["face_types"]["cylinder"].as_u64()).is_some_and(|n| n > 0);
+    let types = body["face_types"].as_object();
+    let flat = types.is_some_and(|t| t.iter().all(|(k, n)| k == "plane" || n.as_u64() == Some(0)));
+    let boxed = flat && body["faces"].as_u64().is_some_and(|n| n >= 10);
+    Some(match () {
+        _ if solid && thick <= 50.0 && wide >= 2.0 * thick => Theirs::Board,
+        _ if curved && wide - thick <= 0.5 && (0.7..0.8).contains(&fill) => Theirs::Round,
+        _ if solid && wide <= 150.0 && long >= 3.0 * wide => Theirs::Bar,
+        _ if fill < 0.7 && boxed => Theirs::Hollow,
+        _ => return None,
+    })
+}
+
+/// The hardware lines of the user's round parts (`Theirs::Round`): one per size and material,
+/// `Round part, Ø40 x 100 mm, Oak`.
+pub fn round_parts(rounds: &[&Value]) -> Vec<Value> {
+    let mut sizes: BTreeMap<String, u64> = BTreeMap::new();
+    for body in rounds {
+        let side = |i: usize| {
+            let max = body["bbox"]["max"][i].as_f64().unwrap_or(0.0);
+            max - body["bbox"]["min"][i].as_f64().unwrap_or(0.0)
+        };
+        let mut sides = [side(0), side(1), side(2)];
+        sides.sort_by(f64::total_cmp);
+        let item = format!(
+            "Round part, Ø{} x {} mm, {}",
+            sides[1].round(),
+            sides[2].round(),
+            body["material"].as_str().unwrap_or_default()
+        );
+        *sizes.entry(item).or_default() += 1;
+    }
+    (sizes.into_iter())
+        .map(|(item, qty)| json!({"item": item, "qty": qty}))
+        .collect()
 }
 
 /// The hardware to buy, counted from what the plugin made: feature names in `timeline`
@@ -867,6 +926,47 @@ pub const SHEETS: [(&str, [f64; 2]); 4] = [
     ("3050x1530", [3050.0, 1530.0]),
 ];
 
+/// Woodwork settings' sheet sizes by material, a text of `material = length x width` entries in
+/// mm (`Spruce 3-ply = 2500x1250; White melamine = 2800 x 2070`), separated by `;` or new lines:
+/// each material's name as `cost::key` makes it (case and spaces aside), and its sheet, the
+/// longer side first. A material it does not name is laid out on the dialog's `sheet`.
+pub fn sheet_sizes(text: &str) -> Result<Vec<(String, [f64; 2])>, String> {
+    let entries = text
+        .split([';', '\n'])
+        .map(str::trim)
+        .filter(|e| !e.is_empty());
+    entries
+        .map(|entry| {
+            let wrong = || {
+                format!("sheet size `{entry}` (Cut list settings, Sheet size by material): write it as material = length x width, in mm, one material to an entry, separated by ;")
+            };
+            let (name, size) = entry.rsplit_once('=').ok_or_else(wrong)?;
+            if name.contains('=') {
+                return Err(wrong());
+            }
+            let size = size.replace(['×', 'X', '*'], "x").replace(',', ".");
+            let (a, b) = size.split_once('x').ok_or_else(wrong)?;
+            let side = |v: &str| v.trim().trim_end_matches("mm").trim().parse::<f64>().ok();
+            let (a, b) = side(a).zip(side(b)).ok_or_else(wrong)?;
+            if name.trim().is_empty() || ![a, b].iter().all(|v| (100.0..=6000.0).contains(v)) {
+                return Err(format!(
+                    "sheet size `{entry}` (Cut list settings, Sheet size by material): a material, and sides from 100 to 6000 mm"
+                ));
+            }
+            Ok((crate::cost::key(name), [a.max(b), a.min(b)]))
+        })
+        .collect::<Result<Vec<_>, String>>()
+        .and_then(|sizes| {
+            let mut seen = BTreeSet::new();
+            match sizes.iter().find(|(name, _)| !seen.insert(name.as_str())) {
+                Some((name, _)) => Err(format!(
+                    "sheet size: `{name}` is given twice (Cut list settings, Sheet size by material)"
+                )),
+                None => Ok(sizes),
+            }
+        })
+}
+
 /// `local` holds the sizes of the turned bodies, measured in their own component. `params` is
 /// the dialog: `banding` (the tape's thickness, `none`, `0.4`, `1` or `2` mm), `size`
 /// (`finished`, or `cut`: less the tape on each banded edge), and for the cutting layouts
@@ -897,6 +997,15 @@ pub fn cutlist(
     let sheet = match SHEETS.iter().find(|(name, _)| *name == sheet_name) {
         Some((_, size)) => *size,
         None => return Err("sheet must be 2440x1220, 2500x1250, 2800x2070 or 3050x1530".into()),
+    };
+    // a material's own sheet (Woodwork settings' `sheets`), else `sheet`
+    let sizes = sheet_sizes(params["sheets"].as_str().unwrap_or_default())?;
+    let sheet_of = |material: &str| {
+        let key = crate::cost::key(material);
+        sizes
+            .iter()
+            .find(|(name, _)| *name == key)
+            .map_or(sheet, |(_, size)| *size)
     };
     let millimetres = |key: &str, default: f64, max: f64| match &params[key] {
         Value::Null => Ok(default),
@@ -938,6 +1047,10 @@ pub fn cutlist(
     // A board's grain: `GRAINED` for ours, a guess by its material's name for the user's own
     // boards (`_theirs`, by name), board by board, so ours of the same material keep theirs.
     let theirs: Vec<&str> = (params["_theirs"].as_array().into_iter().flatten())
+        .filter_map(|name| name.as_str())
+        .collect();
+    // The user's own lengths of timber (`Theirs::Bar`, by name): bought by the metre.
+    let bars: Vec<&str> = (params["_bars"].as_array().into_iter().flatten())
         .filter_map(|name| name.as_str())
         .collect();
     if bodies.is_empty() && others.is_empty() {
@@ -1059,7 +1172,7 @@ pub fn cutlist(
     let mut pieces: BTreeMap<(String, i64), Vec<Laid>> = BTreeMap::new(); // to lay out, the same
     let mut worktops = Vec::new();
     let mut timber = Vec::new();
-    let mut metres: BTreeMap<(i64, i64), f64> = BTreeMap::new(); // timber per section, in tenths of a mm
+    let mut metres: BTreeMap<(String, i64, i64), f64> = BTreeMap::new(); // timber per material and section, in tenths of a mm
     let mut stock_pieces: BTreeMap<(String, i64), Vec<f64>> = BTreeMap::new(); // worktop lengths, mm
     let stock_depth = params["_stock_depth"].as_f64().unwrap_or(610.0);
     for ((t, l, w, material, le, we, notch, grain), names) in &rows {
@@ -1081,8 +1194,14 @@ pub fn cutlist(
             // A worktop, or solid timber (a base's frame): bought to length. A worktop in a sheet
             // material is laid out on the sheets like a board (#295).
             let sheet = crate::material::SHEETS.contains(&material.as_str());
+            // a bar of the user's goes by its name; a board that shares it (by `kind_of`'s
+            // test) keeps to the sheets
+            let (bt, bw) = (mm(*t), mm(*w));
+            let bar_sized = !(bt <= 50.0 && bw >= 2.0 * bt) && bw <= 150.0 && mm(*l) >= 3.0 * bw;
+            let timbered = material == crate::material::TIMBER.0
+                || (bar_sized && bars.contains(&name.as_str()));
             let bought = match worktop(name) {
-                _ if material == crate::material::TIMBER.0 => Some(&mut timber),
+                _ if timbered => Some(&mut timber),
                 true if !sheet => Some(&mut worktops),
                 _ => None,
             };
@@ -1093,8 +1212,8 @@ pub fn cutlist(
                 // section, so it stays out of the running metres
                 if crate::base::is_block(name) {
                     piece["note"] = json!("caster block");
-                } else if material == crate::material::TIMBER.0 {
-                    *metres.entry((*t, *w)).or_insert(0.0) += mm(*l) / 1000.0;
+                } else if timbered {
+                    *metres.entry((material.clone(), *t, *w)).or_insert(0.0) += mm(*l) / 1000.0;
                 } else {
                     // a wing too; along the stock's length whichever side can lie that way
                     stock_pieces
@@ -1141,10 +1260,12 @@ pub fn cutlist(
     let round = |v: f64| (v * 1000.0).round() / 1000.0;
     // The sheets to buy are those of the cutting layouts, in mm whatever the design's units.
     let tenth = |v: f64| (v * 10.0).round() / 10.0;
-    let percent =
-        |used: f64, sheets: usize| tenth(used / (sheets as f64 * sheet[0] * sheet[1]) * 100.0);
+    let percent = |used: f64, sheets: usize, sheet: [f64; 2]| {
+        tenth(used / (sheets as f64 * sheet[0] * sheet[1]) * 100.0)
+    };
     let (mut sheets, mut layouts, mut oversize) = (Vec::new(), Vec::new(), Vec::new());
     for ((material, t), m2) in &stock {
+        let sheet = sheet_of(material);
         let group = &pieces[&(material.clone(), *t)];
         let parts: Vec<crate::nesting::Part> = (group.iter()).map(|(p, ..)| *p).collect();
         let (laid, big) = crate::nesting::nest(&parts, sheet, kerf, trim);
@@ -1153,7 +1274,8 @@ pub fn cutlist(
         let used: f64 = laid.iter().map(|placed| area(placed)).sum();
         sheets.push(json!({
             "material": material, "thickness": shown(*t), "thickness_mm": mm(*t), "area_m2": round(*m2),
-            "sheets": laid.len(), "yield_pct": if laid.is_empty() { 0.0 } else { percent(used, laid.len()) },
+            "sheets": laid.len(), "yield_pct": if laid.is_empty() { 0.0 } else { percent(used, laid.len(), sheet) },
+            "size_mm": sheet,
         }));
         for placed in &laid {
             let parts: Vec<Value> = (placed.iter())
@@ -1172,7 +1294,7 @@ pub fn cutlist(
                 .collect();
             layouts.push(json!({
                 "material": material, "thickness": mm(*t), "size": sheet,
-                "yield_pct": percent(area(placed), 1), "parts": parts,
+                "yield_pct": percent(area(placed), 1, sheet), "parts": parts,
             }));
         }
         let room = [sheet[0] - 2.0 * trim, sheet[1] - 2.0 * trim];
@@ -1223,8 +1345,8 @@ pub fn cutlist(
     }
     // Timber to buy: the metres of each section, as a timber yard sells it.
     let lengths: Vec<Value> = (metres.iter())
-        .map(|((t, w), m)| {
-            json!({"material": crate::material::TIMBER.0, "section": format!("{} x {} mm", mm(*t), mm(*w)),
+        .map(|((material, t, w), m)| {
+            json!({"material": material, "section": format!("{} x {} mm", mm(*t), mm(*w)),
                    "thickness_mm": mm(*t), "width_mm": mm(*w), "metres": round(*m)})
         })
         .collect();
@@ -1262,6 +1384,42 @@ Worktop stock,Thickness (mm),Length (mm),Count
             );
         }
     }
+    // The user's hollow bodies (`Theirs::Hollow`, by name): named, as the list cannot split them.
+    let hollow: Vec<&str> = (params["_hollow"].as_array().into_iter().flatten())
+        .filter_map(|name| name.as_str())
+        .collect();
+    // What the list does not lay out or cannot split heads the CSV, as it heads the PDF, so
+    // that it is not missed.
+    let mut head = String::new();
+    if !oversize.is_empty() {
+        head += "Not laid out,Material,Thickness (mm),Length (mm),Width (mm),Reason\n";
+        for o in &oversize {
+            head += &format!(
+                "{},{},{},{},{},{}\n",
+                quoted(o["part"].as_str().unwrap_or_default()),
+                quoted(o["material"].as_str().unwrap_or_default()),
+                text(&o["thickness"]),
+                text(&o["length"]),
+                text(&o["width"]),
+                quoted(o["reason"].as_str().unwrap_or_default())
+            );
+        }
+        head += "\n";
+    }
+    if !hollow.is_empty() {
+        head += "Hollow bodies: draw them as separate parts\n";
+        for name in &hollow {
+            head += &format!("{}\n", quoted(name));
+        }
+        head += "\n";
+    }
+    let csv = head + &csv;
+    // sheet sizes for a material none of the boards is in: most likely a misspelt name
+    let materials: Vec<String> = rows.keys().map(|k| crate::cost::key(&k.3)).collect();
+    let unused: Vec<&str> = (sizes.iter())
+        .map(|(name, _)| name.as_str())
+        .filter(|name| !materials.iter().any(|m| m == name))
+        .collect();
     let mut list = json!({
         "units": units,
         "worktop_stock": worktop_stock,
@@ -1276,6 +1434,8 @@ Worktop stock,Thickness (mm),Length (mm),Count
         "layout_units": "mm",
         "layouts": layouts,
         "oversize": oversize,
+        "hollow": hollow,
+        "unused_sheet_sizes": unused,
         "worktops": worktops,
         "banding": banding,
         "parts": parts,
@@ -1289,13 +1449,41 @@ Worktop stock,Thickness (mm),Length (mm),Count
     // The bodies the list left out are named, so that nothing disappears without notice
     // (#340): a body the user added is not one of ours.
     list["left_out"] = json!(others);
-    if !others.is_empty() {
-        let n = others.len();
-        list["message"] = json!(format!(
-            "{n} {} left out of the cut list: {}",
-            if n == 1 { "body" } else { "bodies" },
-            crate::some_names(&others, 400)
+    // Each part of the message has its share, under the app's 1024 bytes a log line all told:
+    // the hollow bodies first, then what is too big, the sheet sizes unused, the bodies left out.
+    let mut said = Vec::new();
+    let plural =
+        |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    if !hollow.is_empty() {
+        said.push(format!(
+            "{} not split into parts, draw them as separate boards or bars: {}",
+            plural(hollow.len(), "hollow body", "hollow bodies"),
+            crate::some_names(&hollow, 200)
         ));
+    }
+    if !oversize.is_empty() {
+        let big: Vec<&str> = oversize.iter().filter_map(|o| o["part"].as_str()).collect();
+        said.push(format!(
+            "{} not laid out, too big for the sheet: {}",
+            plural(big.len(), "part", "parts"),
+            crate::some_names(&big, 120)
+        ));
+    }
+    if !unused.is_empty() {
+        said.push(format!(
+            "sheet sizes for no material of the boards: {}",
+            crate::some_names(&unused, 80)
+        ));
+    }
+    if !others.is_empty() {
+        said.push(format!(
+            "{} left out of the cut list: {}",
+            plural(others.len(), "body", "bodies"),
+            crate::some_names(&others, 300)
+        ));
+    }
+    if !said.is_empty() {
+        list["message"] = json!(said.join(". "));
     }
     Ok(list)
 }
