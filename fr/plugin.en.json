@@ -218,7 +218,7 @@
         "slots": [{ "kind": "menu", "name": "Cut list" }, { "kind": "ribbon", "name": "Cut list" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/cutlist.svg",
-          "required": ["format", "diagrams", "reply"],
+          "required": ["format", "diagrams"],
           "properties": {
             "format": { "type": "string", "title": "Format", "description": "What Save as writes.", "oneOf": [{"const": "pdf", "title": "PDF"}, {"const": "csv", "title": "CSV"}, {"const": "labels", "title": "Labels (PDF)", "description": "24 stickers on A4."}, {"const": "dxf", "title": "DXF", "description": "A drawing per sheet for a CNC."}], "default": "pdf", "x-solidcraft-visible-when": {"not": {"field": "file", "eq": ""}} },
             "diagrams": { "type": "string", "title": "Cutting diagrams", "description": "A drawing of each sheet in the PDF.", "oneOf": [{"const": "yes", "title": "Yes"}, {"const": "no", "title": "No"}], "default": "yes", "x-solidcraft-visible-when": {"field": "format", "eq": "pdf"} },

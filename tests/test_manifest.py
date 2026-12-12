@@ -15,7 +15,9 @@ PICKS = "x-solidcraft-selection"  # a pick field of another name (Cabinet's Line
 # dialog's order needs.
 MAY_BE_EMPTY = {("cabinet", "selection"), ("material", "selection"), ("panel", "selection"),
                 ("base", "selection"), ("bolts", "selection"), ("worktop", "selection"),
-                ("drawing", "selection"), ("drawers", "selection")}
+                ("drawing", "selection"), ("drawers", "selection"),
+                # Added after scripts called the cut list without it: left out, the reply is full.
+                ("cutlist", "reply")}
 
 
 def conditions(condition):

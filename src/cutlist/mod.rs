@@ -991,7 +991,7 @@ pub fn sheet_sizes(text: &str) -> Result<Vec<(String, [f64; 2])>, String> {
     entries
         .map(|entry| {
             let wrong = || {
-                format!("sheet size `{entry}` (Cut list settings, Sheet size by material): write it as material = length x width, in mm, one material to an entry, separated by ;")
+                format!("sheet size `{entry}` (Sheet size by material, in the cut list or its settings): write it as material = length x width, in mm, one material to an entry, separated by ;")
             };
             let (name, size) = entry.rsplit_once('=').ok_or_else(wrong)?;
             if name.contains('=') {
@@ -1003,7 +1003,7 @@ pub fn sheet_sizes(text: &str) -> Result<Vec<(String, [f64; 2])>, String> {
             let (a, b) = side(a).zip(side(b)).ok_or_else(wrong)?;
             if name.trim().is_empty() || ![a, b].iter().all(|v| (100.0..=6000.0).contains(v)) {
                 return Err(format!(
-                    "sheet size `{entry}` (Cut list settings, Sheet size by material): a material, and sides from 100 to 6000 mm"
+                    "sheet size `{entry}` (Sheet size by material, in the cut list or its settings): a material, and sides from 100 to 6000 mm"
                 ));
             }
             Ok((crate::cost::key(name), [a.max(b), a.min(b)]))
@@ -1013,7 +1013,7 @@ pub fn sheet_sizes(text: &str) -> Result<Vec<(String, [f64; 2])>, String> {
             let mut seen = BTreeSet::new();
             match sizes.iter().find(|(name, _)| !seen.insert(name.as_str())) {
                 Some((name, _)) => Err(format!(
-                    "sheet size: `{name}` is given twice (Cut list settings, Sheet size by material)"
+                    "sheet size: `{name}` is given twice (Sheet size by material, in the cut list or its settings)"
                 )),
                 None => Ok(sizes),
             }
@@ -1519,7 +1519,7 @@ Worktop stock,Thickness (mm),Length (mm),Count
         |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
     if !no_material.is_empty() {
         said.push(format!(
-            "{} with no material, not in the cut list: give them one (Woodwork Material) to list them: {}",
+            "{} with no material, not in the cut list: give the real boards among them a material to list them: {}",
             plural(no_material.len(), "part", "parts"),
             crate::some_names(&no_material, 200)
         ));
