@@ -1595,6 +1595,7 @@ fn hollow_bodies_head_the_csv_and_the_message_stays_under_the_log_limit() {
     ];
     for i in 0..40 {
         bodies.push(json!({"name": format!("Côté très long numéro {i} — épicéa"), "material": "MDF", "bbox": {"min": [0, 0, 0], "max": [18, 620, 2480]}}));
+        bodies.push(json!({"name": format!("Body{i} (2)"), "material": "MDF", "bbox": {"min": [0, 0, 0], "max": [18, 300, 400]}}));
     }
     let design = json!({ "bodies": bodies });
     let options = json!({"_hollow": names[..80], "_left_out": names[80..], "sheets": "Épicéa trois plis à lamelles croisées = 2500x1250"});
@@ -1609,6 +1610,7 @@ fn hollow_bodies_head_the_csv_and_the_message_stays_under_the_log_limit() {
     for part in [
         "parts not laid out",
         "sheet sizes for no material",
+        "40 parts under a default name",
         "80 bodies left out",
     ] {
         assert!(message.contains(part), "{part}: {message}");
@@ -1652,25 +1654,36 @@ fn a_board_with_no_material_is_named_apart_from_the_bodies_left_out() {
 
 #[test]
 fn a_board_under_the_default_name_is_named() {
-    assert!(default_name("Body1") && default_name("Body1 (2)") && default_name("Body"));
-    assert!(
-        !default_name("caisson-dessus") && !default_name("Body side") && !default_name("Side (2)")
-    );
-    let board = json!({"name": "Body1 (2)", "material": "Épicéa 3 plis", "volume_mm3": 19.0 * 600.0 * 800.0,
-        "bbox": {"min": [0, 0, 0], "max": [19.0, 600.0, 800.0]}});
-    let list = cutlist(
-        &json!({"bodies": [board]}),
-        &BTreeMap::new(),
-        false,
-        &json!({}),
-    )
-    .unwrap();
+    for name in ["Body1", "Body1 (2)", "Body 7", "Body12 (10)"] {
+        assert!(default_name(name), "{name}");
+    }
+    for name in [
+        "Body",
+        "Body side",
+        "Bodyguard",
+        "Body1 (+2)",
+        "body1",
+        "Side (2)",
+        "caisson-dessus",
+    ] {
+        assert!(!default_name(name), "{name}");
+    }
+    let board = |name: &str| {
+        json!({"name": name, "material": "Épicéa 3 plis", "volume_mm3": 19.0 * 600.0 * 800.0,
+        "bbox": {"min": [0, 0, 0], "max": [19.0, 600.0, 800.0]}})
+    };
+    // only the listed boards: a body left out under a default name is not named again
+    let options = json!({"_left_out": ["Body2"]});
+    let design = json!({"bodies": [board("Body1 (2)"), board("cote-g")]});
+    let list = cutlist(&design, &BTreeMap::new(), false, &options).unwrap();
     assert_eq!(list["unnamed"], json!(["Body1 (2)"]));
+    let message = list["message"].as_str().unwrap();
     assert!(
-        list["message"]
-            .as_str()
-            .unwrap()
-            .starts_with("1 part still under the default name"),
-        "{list}"
+        message.starts_with("1 part under a default name"),
+        "{message}"
+    );
+    assert!(
+        message.ends_with("1 body left out of the cut list: Body2"),
+        "{message}"
     );
 }

@@ -1020,6 +1020,16 @@ pub fn sheet_sizes(text: &str) -> Result<Vec<(String, [f64; 2])>, String> {
         })
 }
 
+/// SolidCraft's default body name, `Body1`, `Body 7` or `Body1 (2)`: the board was never named.
+pub fn default_name(name: &str) -> bool {
+    let digits = |d: &str| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit());
+    let base = match name.rsplit_once(" (") {
+        Some((base, n)) if n.strip_suffix(')').is_some_and(digits) => base,
+        _ => name,
+    };
+    (base.strip_prefix("Body")).is_some_and(|d| digits(d.strip_prefix(' ').unwrap_or(d)))
+}
+
 /// `local` holds the sizes of the turned bodies, measured in their own component. `params` is
 /// the dialog: `banding` (the tape's thickness, `none`, `0.4`, `1` or `2` mm), `size`
 /// (`finished`, or `cut`: less the tape on each banded edge), and for the cutting layouts
@@ -1028,21 +1038,6 @@ pub fn sheet_sizes(text: &str) -> Result<Vec<(String, [f64; 2])>, String> {
 /// `_left_out` holds the names of the bodies the list leaves out (the ones that are not
 /// Woodwork's own, #340): the reply names them, and a design with none of Woodwork's own
 /// bodies has no boards to list, so the reply is empty rather than a refusal.
-/// SolidCraft's default body name, `Body1` or `Body1 (2)`: the board was never named.
-pub fn default_name(name: &str) -> bool {
-    let base = match name.rsplit_once(" (") {
-        Some((base, n))
-            if n.strip_suffix(')')
-                .is_some_and(|d| d.parse::<u32>().is_ok()) =>
-        {
-            base
-        }
-        _ => name,
-    };
-    base.strip_prefix("Body")
-        .is_some_and(|d| d.bytes().all(|c| c.is_ascii_digit()))
-}
-
 pub fn cutlist(
     measure: &Value,
     local: &BTreeMap<String, [f64; 3]>,
@@ -1535,7 +1530,8 @@ Worktop stock,Thickness (mm),Length (mm),Count
     list["left_out"] = json!(others);
     // Each part of the message has its share, under the app's 1024 bytes a log line all told:
     // the parts with no material first, then the hollow bodies, what is too big, the sheet sizes
-    // unused, and the other bodies left out.
+    // unused, the listed parts still under the app's default name, and the other bodies left
+    // out.
     let mut said = Vec::new();
     let plural =
         |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
@@ -1544,13 +1540,6 @@ Worktop stock,Thickness (mm),Length (mm),Count
             "{} with no material, not in the cut list: give the real boards among them a material (Woodwork Material) to list them: {}",
             plural(no_material.len(), "part", "parts"),
             crate::some_names(&no_material, 200)
-        ));
-    }
-    if !unnamed.is_empty() {
-        said.push(format!(
-            "{} still under the default name, hard to find on the labels: rename them (body.rename): {}",
-            plural(unnamed.len(), "part", "parts"),
-            crate::some_names(&unnamed, 120)
         ));
     }
     if !hollow.is_empty() {
@@ -1572,6 +1561,13 @@ Worktop stock,Thickness (mm),Length (mm),Count
         said.push(format!(
             "sheet sizes for no material of the boards: {}",
             crate::some_names(&unused, 80)
+        ));
+    }
+    if !unnamed.is_empty() {
+        said.push(format!(
+            "{} under a default name, rename them (body.rename): {}",
+            plural(unnamed.len(), "part", "parts"),
+            crate::some_names(&unnamed, 80)
         ));
     }
     // the parts with no material are already named above

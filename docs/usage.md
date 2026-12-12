@@ -1708,7 +1708,10 @@ your own), and `message` says how many there were, naming a few. `no_material` h
 them that would be listed with a material of their own (a board split off another loses its
 material): the message names them first, so that the real boards among them get one (Woodwork
 Material); a model of equipment, a cloth or a glass stays without. A design with none of
-Woodwork's own boards replies with no boards and the same names, instead of refusing.
+Woodwork's own boards replies with no boards and the same names, instead of refusing. `unnamed`
+holds the listed boards still under the app's default name (`Body1`, `Body 7`, `Body1 (2)`):
+the labels and the cutting diagrams name them, so the message and the head of the PDF say to
+rename them.
 
 ## Drawing
 
