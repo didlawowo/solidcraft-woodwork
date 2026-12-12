@@ -214,7 +214,7 @@
       },
       {
         "name": "cutlist",
-        "effect": "edit",
+        "effect": "edit", "job": true,
         "slots": [{ "kind": "menu", "name": "Liste de débit" }, { "kind": "ribbon", "name": "Liste de débit" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/cutlist.svg", "x-solidcraft-field-order": "declared",

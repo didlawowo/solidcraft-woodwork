@@ -120,3 +120,6 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   sizes they are up to half the banding off, and the part's length is told from its width by
   size, so a nearly square part's holes can be turned a quarter. Layer names write a decimal
   point as `P` (R12 takes no `.`).
+
+Cut list is a `"job": true` entry, so its dialog has no Preview: a preview runs without folder
+grants and could only show the refused write (`docs/dev/plugin-platform.md`, Files).
