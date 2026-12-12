@@ -1386,3 +1386,45 @@ fn stock_lengths_longest_first_into_the_first_with_room() {
     // longer than the stock: as many lengths as cover it
     assert_eq!(stock_count(&[3300.0, 500.0], 3000.0, 4.0), 3);
 }
+
+#[test]
+fn the_users_own_boards_are_listed_by_their_material() {
+    let body = |name: &str, material: &str, max: [f64; 3], fill: f64| json!({"name": name, "material": material, "volume_mm3": fill * max[0] * max[1] * max[2], "bbox": {"min": [0, 0, 0], "max": max}});
+    let design = json!({"bodies": [
+        body("Side", "Épicéa 3 plis", [19.0, 625.0, 900.0], 1.0),
+        body("Rail", "Chêne", [17.0, 60.0, 934.0], 0.86),
+        body("Table saw", "Default", [300.0, 200.0, 18.0], 1.0),
+        body("Leg", "Épicéa 3 plis", [40.0, 40.0, 100.0], 0.78),
+        body("Drawer box", "Mélaminé blanc", [300.0, 600.0, 890.0], 0.16),
+        body("Frame", "Épicéa 3 plis", [25.0, 438.5, 600.0], 0.22),
+        // each test on its own, at its limit: 50 mm thick, twice as wide, 80 % solid
+        body("Slab", "Chêne", [50.0, 400.0, 600.0], 1.0),
+        body("Too thick", "Chêne", [50.5, 400.0, 600.0], 1.0),
+        body("Batten", "Chêne", [19.0, 38.0, 900.0], 1.0),
+        body("Square batten", "Chêne", [19.0, 37.0, 900.0], 1.0),
+        body("Just solid", "Chêne", [19.0, 400.0, 600.0], 0.8),
+        body("Hollow", "Chêne", [19.0, 400.0, 600.0], 0.79),
+        body("No material", "", [19.0, 400.0, 600.0], 1.0),
+        json!({"name": "No box", "material": "Chêne", "volume_mm3": 1.0e6}),
+        json!({"name": "No volume", "material": "Chêne", "bbox": {"min": [0, 0, 0], "max": [19, 400, 600]}}),
+        // a glass pane and a foot are left out of the list further on, so they stay named
+        body("Shelf glass", "Verre", [4.0, 400.0, 600.0], 1.0),
+        body("Bench Leg 1", "Chêne", [19.0, 100.0, 700.0], 1.0),
+    ]});
+    assert_eq!(
+        names_of(&their_boards(&design, &left_out(&design, &[]))),
+        ["Side", "Rail", "Slab", "Batten", "Just solid"]
+    );
+    assert!(
+        crate::material::grained("Chêne")
+            && !crate::material::grained("Mélaminé blanc")
+            && !crate::material::grained("Default")
+            && !crate::material::grained("Panneau de particules")
+            && !crate::material::grained("Verre")
+            && !crate::material::grained("Métal")
+            && !crate::material::grained("Sheet metal")
+            && !crate::material::grained("Inox brossé")
+            && !crate::material::grained("HPL laminate")
+            && crate::material::grained("Laminated pine")
+    );
+}

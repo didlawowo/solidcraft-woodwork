@@ -25,6 +25,13 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   design whose files are gone loses its base's boards, the base's frame-joint hardware (counted
   from the base's `Frame front` body) and the pieces of a worktop not named `Worktop ...` (the
   reply names them in `left_out`).
+  The user's own bodies that are boards all the same (`cutlist::their_boards`: a material other
+  than `Default`, at most 50 mm thick, at least twice as wide, filling 80 % of their box, and not
+  a pane or a foot by its name) are listed with ours, and taken off `left_out` one name per
+  board, so a name two bodies share stays named for the one that is not a board. Their names go
+  to the cut list as `_theirs`: their material's grain is guessed by its name
+  (`material::grained`), while ours keep `GRAINED`. They are not banded, not drilled in the DXF
+  and, with `Worktop` in their name (`Kitchen Worktop`), bought to length.
 
 - The cut list measures a board by its world bounding box when the board fills that box, and
   otherwise (an open door, a turned cabinet) by `model.mesh` in the body's own component: one

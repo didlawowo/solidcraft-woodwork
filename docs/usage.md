@@ -1486,7 +1486,13 @@ settings. A worktop made before this version is Solid.
 Returns every board Woodwork made as length x width x thickness with quantities, and as CSV. A
 body you added yourself (a plain box for a stand-in for a table saw) is not one of ours, so it is
 not listed: the reply names the bodies it left out (`left_out`), so that nothing disappears
-without notice. A design with none of Woodwork's own boards has no boards to list: the reply is
+without notice. A board you drew yourself is listed all the same when it looks like one: a
+material of your own (not the app's `Default`), at most 50 mm thick, at least twice as wide as
+thick, and solid (at least 80 % of its box, so a drilled or rebated board is one, a frame or a
+drawer box drawn as one body is not). It is listed under its material's name, at its box's
+size, with no banding; one standing at an angle, a pane named `... glass` and a foot named
+`... Leg 1` or `... Caster 1` stay out. A board of yours with `Worktop` in its name (`Kitchen Worktop`)
+is bought to length like one. A design with none of Woodwork's own boards has no boards to list: the reply is
 empty and names the bodies it left out all the same. In a design set to inches or feet it lists
 inches as fractions to 1/32. It also:
 
@@ -1509,7 +1515,9 @@ inches as fractions to 1/32. It also:
   cabinet's width on top, bottom, shelves and drawer bottoms, and along the drawer box's
   sides, front and back. Such a part must not be turned on the sheet. Other materials (MDF,
   White melamine) have the longest side as the length, and so do plinths and the drawer
-  box's sides, front and back;
+  box's sides, front and back. A board of your own material has a grain unless the material's
+  name says otherwise (MDF, HDF, melamine, particleboard, OSB, laminate but not laminated timber, glass, metal), with its
+  length along its longest side;
 - warns of doors that hit another cabinet's front (`clashes`, and a `Clash` line in the CSV):
   a door hinged on its cabinet's side swings past 90 degrees (every hinge opening does) in
   front of the next cabinet, so a door or drawer front (an integrated one too) right beside its hinge edge meets it
@@ -1655,8 +1663,8 @@ sheet's length from its corner; when saving DXF also `holes`, each `[x, y, diame
 null, back]` on the sheet), `oversize` (`part`, `material`, `thickness`, `length`, `width`
 in mm and `reason`) and `worktops` (`part`, `material`, `thickness`, `length`, `width` as the
 list shows them). Layouts are always in mm (`layout_units`), also in a design in inches.
-`left_out` holds the names of the bodies the list left out (none of ours), and `message` says
-how many there were. A design with none of Woodwork's own boards replies with no boards and the
+`left_out` holds the names of the bodies the list left out (none of ours, and not a board of
+your own), and `message` says how many there were, naming a few. A design with none of Woodwork's own boards replies with no boards and the
 same names, instead of refusing.
 
 ## Drawing

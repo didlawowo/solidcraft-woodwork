@@ -3039,6 +3039,22 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // The bodies the cut list leaves out are named, so that nothing disappears
             // without notice (#340): a body the user added is not one of ours.
             let left_out = cutlist::left_out(&measure, &files);
+            // The user's own bodies that are boards all the same (a material of their own, thin
+            // and solid) are listed with ours, and no longer left out.
+            let theirs = cutlist::their_boards(&measure, &left_out);
+            // one name off `left_out` for each board listed: a name two bodies share stays
+            // named once for the one that is not a board
+            let mut left_out = left_out;
+            for name in theirs.iter().filter_map(|b| b["name"].as_str()) {
+                if let Some(i) = left_out.iter().position(|n| *n == name) {
+                    left_out.remove(i);
+                }
+            }
+            let their_names: Vec<&str> = theirs.iter().filter_map(|b| b["name"].as_str()).collect();
+            let mut boards = ours.clone();
+            if let Some(list) = boards["bodies"].as_array_mut() {
+                list.extend(theirs.into_iter().cloned());
+            }
             // ponytail: one more command per turned board, so a design with more than about
             // 250 boards standing at an angle runs into the 256-command limit.
             let mut local = std::collections::BTreeMap::new();
@@ -3088,8 +3104,10 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             params["_corners"] = Value::Object(corners);
             // the bodies the list leaves out, for the reply to name (#340)
             params["_left_out"] = json!(left_out);
+            // the user's own boards, whose material's grain is guessed by its name
+            params["_theirs"] = json!(their_names);
             let params = &params;
-            let mut list = cutlist::cutlist(&ours, &local, imperial, params)?;
+            let mut list = cutlist::cutlist(&boards, &local, imperial, params)?;
             list["hardware"] = cutlist::hardware(&ours, &local, &design);
             // Doors that meet another cabinet's front when both are open (#140), also in the CSV.
             // Every body counts here, ours or not (#334): the front beside a cabinet is often the
@@ -3113,6 +3131,8 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 // ponytail: past the 256-command limit (less what this run used) the rest of
                 // the boards get outlines only, named in `dxf_holes_skipped`.
                 let mut left = 256usize.saturating_sub(4 + local.len());
+                // ponytail: the user's own boards are not among `ours`, so their DXF has an
+                // outline with no holes.
                 let drilled = |name: &str| {
                     let all = ours["bodies"].as_array().into_iter().flatten();
                     all.into_iter().any(|b| {
