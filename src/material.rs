@@ -32,9 +32,10 @@ pub const SHEETS: [&str; 3] = ["Birch plywood", "MDF", "White melamine"];
 /// The materials of `BOARDS` with a grain: their parts must not be turned on the sheet.
 pub const GRAINED: [&str; 2] = ["Birch plywood", "Oak"];
 
-/// Whether a board's material has a grain: one of ours by `GRAINED`; a material of the user's own
-/// (`cutlist::their_boards`) has one unless its name says it is a fibreboard, a particleboard or
-/// a melamine, so its parts are not turned on the sheet.
+/// Whether a material of the user's own board (`cutlist::their_boards`) has a grain: one of ours
+/// by `GRAINED`, else yes unless its name says it is a fibreboard, a particleboard, a melamine or
+/// no wood at all, so its parts are not turned on the sheet. The parts Woodwork made keep
+/// `GRAINED` alone.
 // ponytail: a material of the user's own is told by its name only.
 pub fn grained(material: &str) -> bool {
     let known = BOARDS
@@ -46,7 +47,23 @@ pub fn grained(material: &str) -> bool {
     }
     let lower = material.to_lowercase();
     let plain = [
-        "mdf", "hdf", "mélamin", "melamin", "agglo", "particle", "osb",
+        "mdf",
+        "hdf",
+        "mélamin",
+        "melamin",
+        "agglo",
+        "particle",
+        "particul",
+        "chipboard",
+        "hardboard",
+        "osb",
+        "stratifi",
+        "laminate",
+        "verre",
+        "glass",
+        "alu",
+        "acier",
+        "steel",
     ];
     !plain.iter().any(|word| lower.contains(word))
 }

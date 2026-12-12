@@ -65,6 +65,45 @@ fn a_design_with_only_the_users_own_bodies_is_listed_and_names_them() {
 }
 
 #[test]
+fn the_users_own_boards_join_the_cut_list() {
+    // A board of the user's (a material of their own, thin and solid) is listed with ours and
+    // is no longer left out; the rest of their bodies are still named.
+    let body = |name: &str, material: &str, size: [f64; 3]| {
+        json!({"name": name, "material": material, "volume_mm3": size[0] * size[1] * size[2],
+               "bbox": {"min": [0, 0, 0], "max": size}})
+    };
+    let mut run = |command: &str, _: Value| {
+        Ok(match command {
+            "inspect.measure" => json!({"bodies": [
+                body("Base Side L", "Walnut", [18.0, 560.0, 720.0]),
+                body("Side", "Épicéa 3 plis", [19.0, 625.0, 900.0]),
+                body("Table saw", "Default", [300.0, 200.0, 18.0]),
+                // two bodies of the same name: one is a board, the other stays named
+                body("Panel", "Épicéa 3 plis", [19.0, 400.0, 600.0]),
+                body("Panel", "Default", [19.0, 400.0, 600.0]),
+                body("Shelf glass", "Verre", [4.0, 400.0, 600.0]),
+            ]}),
+            "document.inspect" => json!({"units": "mm"}),
+            _ => json!({}),
+        })
+    };
+    let reply = execute("cutlist", &json!({}), &mut run).unwrap();
+    let rows = reply["parts"].as_array().unwrap();
+    let row = |part: &str| {
+        rows.iter()
+            .find(|r| r["parts"].as_array().unwrap().contains(&json!(part)))
+    };
+    assert!(row("Side").is_some() && row("Panel").is_some(), "{rows:?}");
+    assert_eq!(
+        reply["left_out"],
+        json!(["Table saw", "Panel", "Shelf glass"])
+    );
+    // the grain of the user's material is guessed by its name, ours keeps the list's
+    assert_eq!(row("Side").unwrap()["grain"], true);
+    assert_eq!(row("Base Side L").unwrap()["grain"], false);
+}
+
+#[test]
 fn drawing_fills_in_ids_and_replaces_the_old_sheet() {
     let side = |name: &str, x: f64| {
         json!({"name": name, "volume_mm3": 18.0 * 560.0 * 720.0,

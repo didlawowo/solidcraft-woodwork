@@ -263,11 +263,19 @@ pub fn left_out<'a>(measure: &'a Value, files: &[&str]) -> Vec<&'a str> {
 /// (a drilled or rebated board does, a frame or a hollow drawer box made as one body does not).
 /// Their material's name goes into the list as it is, and their thickness is their box's.
 // ponytail: measured at their box, so a board of the user's standing at an angle stays out (it
-// is named in `left_out`), and its edges are not banded.
+// is named in `left_out`), and its edges are not banded. A board of the user's with `Worktop`
+// in its name (`Kitchen Worktop`) is bought to length like ours, and the DXF files give
+// it an outline with no holes.
 pub fn their_boards<'a>(measure: &'a Value, left_out: &[&str]) -> Vec<&'a Value> {
     let bodies = measure["bodies"].as_array().into_iter().flatten();
     bodies
         .filter(|b| b["name"].as_str().is_some_and(|n| left_out.contains(&n)))
+        // a glass pane or a foot (by its name) is dropped from the list further on, so it stays
+        // named in `left_out` rather than disappear
+        .filter(|b| {
+            let name = b["name"].as_str().unwrap_or_default();
+            !crate::fittings::is_foot(name) && !crate::fittings::is_glass(name)
+        })
         .filter(|b| plain_board(b))
         .collect()
 }
@@ -927,6 +935,20 @@ pub fn cutlist(
     let others: Vec<&str> = (params["_left_out"].as_array().into_iter().flatten())
         .filter_map(|name| name.as_str())
         .collect();
+    // A material's grain: `GRAINED` for ours, a guess by its name for the materials of the
+    // user's own boards (`_theirs`, by name).
+    // ponytail: a material that is on both the user's boards and ours is guessed for both.
+    let theirs: Vec<&str> = (params["_theirs"].as_array().into_iter().flatten())
+        .filter_map(|name| name.as_str())
+        .collect();
+    let their_materials: Vec<&str> = (bodies.iter())
+        .filter(|b| b["name"].as_str().is_some_and(|n| theirs.contains(&n)))
+        .filter_map(|b| b["material"].as_str())
+        .collect();
+    let grained = |material: &str| match their_materials.contains(&material) {
+        true => crate::material::grained(material),
+        false => crate::material::GRAINED.contains(&material),
+    };
     if bodies.is_empty() && others.is_empty() {
         return Err("the design has no boards to list".into());
     }
@@ -986,7 +1008,7 @@ pub fn cutlist(
         let mut axes = [0, 1, 2];
         axes.sort_by_key(|&i| tenths[i]);
         let (t, mut l, mut w) = (axes[0], axes[2], axes[1]);
-        let grained = crate::material::grained(&material);
+        let grained = grained(&material);
         if grained && grain == Some(w) {
             (l, w) = (w, l);
         }
@@ -1058,7 +1080,7 @@ pub fn cutlist(
             true => (l - *we as i64 * band, w - *le as i64 * band),
             false => (*l, *w),
         };
-        let grain = crate::material::grained(material);
+        let grain = grained(material);
         let (row, one_m2) = (parts.len(), mm(*l) * mm(*w) / 1e6);
         for name in names {
             // A worktop, or solid timber (a base's frame): bought to length. A worktop in a sheet
