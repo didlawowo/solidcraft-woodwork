@@ -2781,3 +2781,17 @@ fn material_all_of_it_keeps_a_cabinet_named_like_a_box() {
     assert_eq!(bodies, ["Bench box Side L", "Bench box Top"]);
     assert!(written.is_empty());
 }
+
+#[test]
+fn a_log_message_never_passes_the_apps_limit() {
+    // the app stops a plugin whose log message passes 1024 bytes: 150 long, accented names
+    let names: Vec<String> = (0..150).map(|i| format!("Étagère réglée n°{i}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let said = some_names(&names, 400);
+    assert!(
+        said.len() < 1024
+            && said.ends_with(&format!("(+{})", 150 - said.matches(", ").count() - 1))
+    );
+    assert!(log_line(&"é".repeat(2000)).len() <= LOG_MAX);
+    assert_eq!(log_line("short"), "short");
+}

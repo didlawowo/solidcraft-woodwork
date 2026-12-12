@@ -1240,7 +1240,7 @@ Worktop stock,Thickness (mm),Length (mm),Count
         list["message"] = json!(format!(
             "{n} {} left out of the cut list: {}",
             if n == 1 { "body" } else { "bodies" },
-            others.join(", ")
+            crate::some_names(&others, 400)
         ));
     }
     Ok(list)

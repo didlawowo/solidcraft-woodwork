@@ -3661,6 +3661,39 @@ pub fn dialog(entry: &str, values: &Value, run: Run) -> Result<Value, String> {
     Ok(reply)
 }
 
+/// The longest message the app takes in its log from a plugin is 1024 bytes: a longer one stops
+/// the plugin whole. A message is cut to `LOG_MAX` bytes on a character boundary, with "…".
+pub const LOG_MAX: usize = 1000;
+
+/// `message` as the log takes it: whole when it fits, else cut (UTF-8 safe) and ended with "…".
+pub fn log_line(message: &str) -> String {
+    if message.len() <= LOG_MAX {
+        return message.to_string();
+    }
+    let mut end = LOG_MAX - "…".len();
+    while !message.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}…", &message[..end])
+}
+
+/// Names for a message, as many as fit in `budget` bytes, then "… (+N)" for the rest.
+pub fn some_names(names: &[&str], budget: usize) -> String {
+    let mut said = String::new();
+    for (i, name) in names.iter().enumerate() {
+        let next = if i == 0 {
+            name.to_string()
+        } else {
+            format!(", {name}")
+        };
+        if i > 0 && said.len() + next.len() > budget {
+            return format!("{said}… (+{})", names.len() - i);
+        }
+        said += &next;
+    }
+    log_line(&said)
+}
+
 #[cfg(test)]
 mod tests;
 
@@ -3758,7 +3791,7 @@ mod guest {
             crate::save(&entry, &params, &mut result, &mut write).map_err(invalid)?;
             // The app's status line only says Done: the message goes to its log too.
             if let Some(message) = result["message"].as_str() {
-                craft::plugin::log::log(craft::plugin::log::Level::Info, message);
+                craft::plugin::log::log(craft::plugin::log::Level::Info, &crate::log_line(message));
             }
             Ok(result.to_string())
         }
