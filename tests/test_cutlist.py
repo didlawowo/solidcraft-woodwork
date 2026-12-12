@@ -138,13 +138,13 @@ def test_saved_as_a_file(approval):
         assert {side["w"], side["h"]} == {720, 560} and side["x"] >= 10 and side["y"] >= 10, side
         plain = (folder / "Plain.pdf").read_bytes()
         pages = lambda pdf: pdf.count(b"/Type /Page ")
-        assert b"(Worktops, bought to length)" in pdf and b"(Cutting diagrams)" in pdf and b"sheet 1 of 1" in pdf and b"Cutting diagrams" not in plain
+        assert b"(Plans de travail, achet\xe9s \xe0 la longueur)" in pdf and b"(Plans de d\xe9coupe)" in pdf and b"panneau 1 sur 1" in pdf and b"Plans de d\xe9coupe" not in plain
         assert pages(pdf) > pages(plain), (pages(pdf), pages(plain))
         # Labels: one per board, in the order of the cutting diagrams, then the worktop on no sheet.
         labels = (folder / "Stickers.pdf").read_bytes()
         assert results[8]["result"]["saved"] == "Stickers.pdf" and labels.endswith(b"%%EOF\n")
         on_sheets = [p["part"] for layout in shown["layouts"] for p in layout["parts"]]
-        assert labels.count(b", sheet ") == len(on_sheets) and b"(bought to length)" in labels
+        assert labels.count(b", panneau ") == len(on_sheets) and b"(achet\xe9 \xe0 la longueur)" in labels
         assert labels.count(b"0.6 w ") == shown["boards"] == len(on_sheets) + 1, shown["boards"]
         assert pages(labels) == -(-shown["boards"] // 24)
         assert labels.index(f"({on_sheets[0]})".encode()) < labels.index(b"(Worktop)")

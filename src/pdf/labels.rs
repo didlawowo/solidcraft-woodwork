@@ -1,7 +1,7 @@
 //! Part labels: a sticker per board, to stick on after cutting. A4 sheets of 3 x 8 labels of
 //! 70 x 37 mm without margins (Herma or Avery 3474), in the order of the cutting diagrams.
 
-use super::{assemble, shown, width, Doc, GREY, H, INK, RULE, W};
+use super::{assemble, fr, width, Doc, GREY, H, INK, RULE, W};
 use serde_json::Value;
 
 const COLS: usize = 3;
@@ -50,7 +50,11 @@ pub fn render(list: &Value) -> Vec<u8> {
                     continue;
                 };
                 if let (Some(row), Some(name)) = (parts.get(i), p["part"].as_str()) {
-                    labels.push((name, row, format!("#{}, sheet {} of {n}", i + 1, k + 1)));
+                    labels.push((
+                        name,
+                        row,
+                        format!("n° {}, panneau {} sur {n}", i + 1, k + 1),
+                    ));
                 }
             }
         }
@@ -66,9 +70,9 @@ pub fn render(list: &Value) -> Vec<u8> {
             let timber = list["timber"].as_array().unwrap_or(&none);
             let bought = worktops.iter().chain(timber).any(|w| w["part"] == name);
             let note = if bought {
-                "bought to length"
+                "acheté à la longueur"
             } else {
-                "not on a sheet"
+                "hors panneau"
             };
             labels.push((name, row, note.into()));
         }
@@ -92,21 +96,21 @@ pub fn render(list: &Value) -> Vec<u8> {
         doc.text(x, top - 9.0, size, true, INK, &name);
         let dims = format!(
             "{} × {} × {} {units}",
-            shown(&row["length"]),
-            shown(&row["width"]),
-            shown(&row["thickness"])
+            fr::num(&row["length"]),
+            fr::num(&row["width"]),
+            fr::num(&row["thickness"])
         );
         let (size, dims) = fit(&dims, 10.0, room);
         doc.text(x, top - 24.0, size, true, INK, &dims);
         let material = match row["material"].as_str().unwrap_or("") {
-            "" => "No material",
-            m => m,
+            "" => "Sans matériau".to_string(),
+            m => fr::material(m),
         };
-        let (size, material) = fit(material, 8.5, room);
+        let (size, material) = fit(&material, 8.5, room);
         doc.text(x, top - 36.0, size, false, INK, &material);
         let bottom = top - LH + 2.0 * PAD;
         let cut = match row["note"].is_string() {
-            true => format!("{cut}, notched"),
+            true => format!("{cut}, entaillé"),
             false => cut.clone(),
         };
         doc.text(x, bottom, 8.5, false, GREY, &cut);
@@ -134,15 +138,15 @@ fn guides(doc: &mut Doc) {
 
 /// The part as a small rectangle in a 62 x 32 pt box at the right end of the `room` from (`x`,
 /// `y`), length across: its banded edges as thick lines (the first along the length at the
-/// bottom, the first along the width on the left) and named at the left (`edges L1`), and an
+/// bottom, the first along the width on the left) and named at the left (`chants Lo1`), and an
 /// arrow along the length when it has a grain.
 fn part(doc: &mut Doc, x: f64, y: f64, room: f64, row: &Value) {
     let (bw, bh) = (62.0, 32.0);
     let edges = |key: &str| row["banding"][key].as_u64().unwrap_or(0);
     let (along, across) = (edges("length"), edges("width"));
-    let banded = crate::cutlist::mark(along, across);
+    let banded = fr::edges(along, across);
     if !banded.is_empty() {
-        doc.text(x, y + 11.0, 7.5, false, GREY, &format!("edges {banded}"));
+        doc.text(x, y + 11.0, 7.5, false, GREY, &format!("chants {banded}"));
     }
     // ponytail: a size in inches is text ("23 1/4"): drawn half as wide as long
     let aspect = match (row["length"].as_f64(), row["width"].as_f64()) {

@@ -51,13 +51,13 @@ fn a_cut_list_as_pdf() {
     let has = |bytes: &[u8]| pdf.windows(bytes.len()).any(|w| w == bytes);
     assert!(has(b"/Count 1 "), "one page");
     // brackets escaped; the dash and ø in WinAnsi
-    assert!(has(b"(Kitchen \\(draft\\) \x97 Cut list)"));
+    assert!(has(b"(Kitchen \\(draft\\) \x97 Liste de d\xe9bit)"));
     let words: [&[u8]; 6] = [
-        b"(Birch plywood \x97 18 mm)",
+        b"(Contreplaqu\xe9 bouleau \x97 18 mm)",
         b"(720)",
         b"(558)",
         b"Bj\xf8rk",
-        b"(Hinge, cup)",
+        b"(Charni\xe8re \xe0 bo\xeetier)",
         b"(4)",
     ];
     for word in words {
@@ -73,6 +73,12 @@ fn a_long_list_runs_onto_more_pages() {
     let pages = text.matches("/Type /Page ").count();
     assert!(pages >= 2, "{pages} pages");
     assert!(text.contains(&format!("/Count {pages} ")));
+    // each page numbered at its foot, and the table's column titles again on the next page
+    assert!(text.contains(&format!("(Kitchen \u{fffd} page {pages} sur {pages})")));
+    assert!(
+        text.matches("(LONGUEUR)").count() >= 2,
+        "column titles repeated"
+    );
 }
 
 #[test]
@@ -97,12 +103,12 @@ fn banding_and_grain_marks() {
     well_formed(&pdf);
     let has = |bytes: &[u8]| pdf.windows(bytes.len()).any(|w| w == bytes);
     let words: [&[u8]; 6] = [
-        b"(L2 W1)",
-        b"(yes)",
-        b"cut sizes: finished less the 1 mm banding",
-        b"(Edge banding to buy)",
-        b"(\\(1 mm, plus 10 % waste\\))",
-        b"(3.7)", // 3.63 rounded up
+        b"(Lo2 La1)",
+        b"(oui)",
+        b"cotes de coupe, soit les cotes finies moins 1 mm par chant",
+        b"(Chant \xe0 acheter)",
+        b"(\\(1 mm, chute de 10 % comprise\\))",
+        b"(3,7)", // 3.63 rounded up, with a decimal comma
     ];
     for word in words {
         assert!(has(word), "{}", String::from_utf8_lossy(word));
@@ -110,7 +116,7 @@ fn banding_and_grain_marks() {
     // without banding: no section, finished sizes
     let pdf = render(&list(1), "Kitchen", true);
     let has = |bytes: &[u8]| pdf.windows(bytes.len()).any(|w| w == bytes);
-    assert!(!has(b"Edge banding") && has(b"finished sizes"));
+    assert!(!has(b"Chant \xe0 acheter") && has(b"cotes finies"));
 }
 
 #[test]
@@ -148,11 +154,11 @@ fn cutting_diagrams_follow_the_field() {
     let has = |pdf: &[u8], bytes: &[u8]| pdf.windows(bytes.len()).any(|w| w == bytes);
     let pages = |pdf: &[u8]| String::from_utf8_lossy(pdf).matches("/Type /Page ").count();
     assert_eq!((pages(&without), pages(&with)), (1, 2));
-    assert!(!has(&without, b"Cutting diagrams") && has(&with, b"(Cutting diagrams)"));
+    assert!(!has(&without, b"Plans de d\xe9coupe") && has(&with, b"(Plans de d\xe9coupe)"));
     let words: [&[u8]; 8] = [
-        b"sheet 1 of 2",
-        b"sheet 2 of 2",
-        b"(2440 \xd7 1220 mm, yield 30.2 %)",
+        b"panneau 1 sur 2",
+        b"panneau 2 sur 2",
+        b"(2440 \xd7 1220 mm, rendement 30,2 %)",
         b"(1)",            // the first row's number, in the legend and on its part
         b"(720 \xd7 560)", // its size on the part
         b"/F2 7.5 Tf",     // a narrow part gets number and size on one line
@@ -164,27 +170,40 @@ fn cutting_diagrams_follow_the_field() {
     }
     // the sheets note on both, with the part too big for a sheet and why; the worktops
     for pdf in [&with, &without] {
-        assert!(has(pdf, b"4 mm saw kerf"));
-        assert!(has(
-            pdf,
-            b"Long \\(3000 \xd7 600 mm\\): bigger than the sheet less its trim"
-        ));
-        assert!(has(pdf, b"(Worktops, bought to length)") && has(pdf, b"(Kitchen Worktop)"));
-        assert!(has(pdf, b"(Oak \x97 38 mm)"));
-        assert!(has(pdf, b"(2)") && has(pdf, b"(SHEETS 2440 \xd7 1220)"));
+        assert!(has(pdf, b"trait de scie de 4 mm"));
+        assert!(has(pdf, b"Long \\(3000 \xd7 600 mm\\) : plus grande"));
+        assert!(has(pdf, b"(Plans de travail, achet\xe9s \xe0 la longueur)"));
+        assert!(has(pdf, b"(Kitchen Worktop)"));
+        assert!(has(pdf, b"(Ch\xeane \x97 38 mm)"));
+        assert!(has(pdf, b"(2)") && has(pdf, b"(PANNEAUX 2440 \xd7 1220)"));
     }
 }
 
 #[test]
 fn timber_is_listed_bought_to_length() {
     let mut listed = list(1);
-    listed["timber"] = json!([{"part": "Base Frame front", "material": "Softwood timber",
-                               "thickness": 48.0, "length": 1200.0, "width": 98.0}]);
+    let piece = |name: &str, length: f64| {
+        json!({"part": name, "material": "Softwood timber",
+                               "thickness": 48.0, "length": length, "width": 98.0})
+    };
+    listed["timber"] = json!([
+        piece("Base Frame front", 1200.0),
+        piece("Rail", 500.0),
+        piece("Base Frame back", 1200.0)
+    ]);
     let pdf = render(&listed, "Kitchen", false);
     well_formed(&pdf);
     let has = |bytes: &[u8]| pdf.windows(bytes.len()).any(|w| w == bytes);
-    assert!(has(b"(Timber, bought to length)"), "timber heading");
-    assert!(has(b"(Base Frame front)"), "timber part row");
+    assert!(
+        has(b"(Bois massif, achet\xe9 \xe0 la longueur)"),
+        "timber heading"
+    );
+    // equal pieces on one line with their count, the others on their own
+    assert!(
+        has(b"(Base Frame front, Base Frame back)"),
+        "equal pieces grouped"
+    );
+    assert!(has(b"(R\xe9sineux)") && has(b"(Rail)"), "timber part row");
 }
 
 #[test]
@@ -196,14 +215,14 @@ fn what_is_not_laid_out_heads_the_first_page_a_dozen_names_at_most() {
     well_formed(&pdf);
     let text = String::from_utf8_lossy(&pdf);
     assert!(
-        text.contains("too big for the sheet less its trim: Long side"),
+        text.contains("son d\u{fffd}lignage : Long side"),
         "oversize"
     );
     assert!(
-        text.contains("Hollow bodies, not in this list: Drawer box 0"),
+        text.contains("Corps \u{fffd}vid\u{fffd}s, absents de cette liste : Drawer box 0"),
         "hollow"
     );
-    assert!(text.contains("and 28 more"), "the rest counted");
+    assert!(text.contains("et 28 autres"), "the rest counted");
     assert!(!text.contains("Drawer box 12"), "a dozen names at most");
 }
 
@@ -230,13 +249,13 @@ fn a_label_per_board_24_a_page() {
     let text = String::from_utf8_lossy(&pdf);
     assert!(text.contains("/Count 2 "), "two pages");
     assert_eq!(text.matches("(Base Shelf ").count(), 30);
-    assert_eq!(text.matches("(#1, sheet 1 of 1)").count(), 29);
+    assert_eq!(text.matches("(n\u{fffd} 1, panneau 1 sur 1)").count(), 29);
     // the one on no sheet comes last
     let last = text.find("(Base Shelf 29)").unwrap();
-    assert!(text.rfind("(not on a sheet)").unwrap() > last);
+    assert!(text.rfind("(hors panneau)").unwrap() > last);
     assert!(text.contains("(500 \u{fffd} 300 \u{fffd} 18 mm)")); // × in WinAnsi
     assert!(
-        text.contains("2.4 w") && text.contains("(edges L1)"),
+        text.contains("2.4 w") && text.contains("(chants Lo1)"),
         "the banded edge"
     );
     assert!(text.contains(" l f\n"), "the grain arrow's head");
@@ -252,14 +271,18 @@ fn labels_escape_and_shorten_names() {
     list["worktops"] = json!([{"part": "Side (L)"}]);
     let pdf = labels::render(&list);
     let text = String::from_utf8_lossy(&pdf);
-    assert!(text.contains(r"(Side \(L\))") && text.contains("(bought to length)"));
+    assert!(
+        text.contains(r"(Side \(L\))") && text.contains("(achet\u{fffd} \u{fffd} la longueur)")
+    );
     assert!(!text.contains("2.4 w"), "no banded edge");
     // a timber part is bought to length too, not "not on a sheet"
     list["parts"][0]["parts"] = json!(["Base Frame front"]);
     list["worktops"] = json!([]);
     list["timber"] = json!([{"part": "Base Frame front"}]);
     let text = String::from_utf8_lossy(&labels::render(&list)).to_string();
-    assert!(text.contains("(bought to length)") && !text.contains("(not on a sheet)"));
+    assert!(
+        text.contains("(achet\u{fffd} \u{fffd} la longueur)") && !text.contains("(hors panneau)")
+    );
     let (size, cut) = labels::fit(&"Drawer ".repeat(10), 11.0, 174.0);
     assert!(size == 7.0 && cut.ends_with("...") && width(&cut, 7.0) * 1.06 <= 174.0);
     assert_eq!(labels::fit("Side L", 11.0, 174.0), (11.0, "Side L".into()));
@@ -275,23 +298,26 @@ fn a_notched_side_says_so() {
     let mut boards = boards(2);
     boards["parts"][0]["note"] = json!("notched");
     let text = String::from_utf8_lossy(&labels::render(&boards)).to_string();
-    assert!(text.contains("(#1, sheet 1 of 1, notched)"), "{text}");
+    assert!(
+        text.contains("(n\u{fffd} 1, panneau 1 sur 1, entaill\u{fffd})"),
+        "{text}"
+    );
 }
 
 #[test]
 fn the_cost_table_shows_whenever_prices_are_given() {
     // Prices filled in, none for this design's lines: the table still shows, its lines saying
-    // "no price"; with Prices empty there is none
+    // "sans prix"; with Prices empty there is none
     let mut l = list(1);
     l["cost"] = json!({"given": true, "total": 0.0,
         "lines": [{"item": "Birch plywood 18", "qty": 2, "unit": "sheets"}]});
     let text = String::from_utf8_lossy(&render(&l, "Kitchen", false)).to_string();
     assert!(
-        text.contains("(Cost)") && text.contains("(no price)"),
+        text.contains("(Co\u{fffd}t)") && text.contains("(sans prix)"),
         "{text}"
     );
     l["cost"]["given"] = json!(false);
-    assert!(!String::from_utf8_lossy(&render(&l, "Kitchen", false)).contains("(Cost)"));
+    assert!(!String::from_utf8_lossy(&render(&l, "Kitchen", false)).contains("(Co\u{fffd}t)"));
 }
 
 #[test]

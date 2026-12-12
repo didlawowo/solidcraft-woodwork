@@ -4,6 +4,7 @@
 
 use serde_json::Value;
 
+mod fr;
 pub mod labels;
 
 const W: f64 = 595.0; // A4 in points
@@ -25,8 +26,8 @@ const WIDTHS: [u16; 95] = [
     334, 260, 334, 584, // { to ~
 ];
 
-/// A character in WinAnsi, the PDF's standard 8-bit encoding: Latin-1 as it is (so æ, ø, å,
-/// ×, ²), plus dashes and quotes; anything else becomes `?`.
+/// A character in WinAnsi, the PDF's standard 8-bit encoding: Latin-1 as it is (so é, à, æ,
+/// ×, ²), plus dashes, quotes, œ and the ellipsis; anything else becomes `?`.
 fn byte(c: char) -> u8 {
     match c {
         '—' => 0x97,
@@ -36,6 +37,9 @@ fn byte(c: char) -> u8 {
         '“' => 0x93,
         '”' => 0x94,
         '€' => 0x80,
+        '…' => 0x85,
+        'Œ' => 0x8c,
+        'œ' => 0x9c,
         ' '..='~' | '\u{a0}'..='\u{ff}' => c as u8,
         _ => b'?',
     }
@@ -75,6 +79,20 @@ const GREY: f64 = 0.42;
 const RULE: f64 = 0.82;
 const SHADE: f64 = 0.955;
 
+/// The operators that write `text` at `x`, `y`.
+fn text_ops(x: f64, y: f64, size: f64, bold: bool, grey: f64, text: &str) -> Vec<u8> {
+    let font = if bold { 2 } else { 1 };
+    let mut ops = format!("BT /F{font} {size} Tf {grey} g {x:.1} {y:.1} Td (").into_bytes();
+    for b in text.chars().map(byte) {
+        if matches!(b, b'(' | b')' | b'\\') {
+            ops.push(b'\\');
+        }
+        ops.push(b);
+    }
+    ops.extend(b") Tj ET\n");
+    ops
+}
+
 /// The pages' drawing operators, and how far down the current page is filled.
 struct Doc {
     pages: Vec<Vec<u8>>,
@@ -86,27 +104,19 @@ impl Doc {
         self.pages.last_mut().unwrap().extend(ops.bytes());
     }
 
-    /// Room for `h` more points on this page, else a new page.
-    fn room(&mut self, h: f64) {
-        if self.y - h < M {
+    /// Room for `h` more points on this page, else a new page: true when it started one.
+    fn room(&mut self, h: f64) -> bool {
+        let full = self.y - h < M;
+        if full {
             self.pages.push(Vec::new());
             self.y = H - M;
         }
+        full
     }
 
     fn text(&mut self, x: f64, y: f64, size: f64, bold: bool, grey: f64, text: &str) {
-        let font = if bold { 2 } else { 1 };
-        self.raw(&format!(
-            "BT /F{font} {size} Tf {grey} g {x:.1} {y:.1} Td ("
-        ));
-        let ops = self.pages.last_mut().unwrap();
-        for b in text.chars().map(byte) {
-            if matches!(b, b'(' | b')' | b'\\') {
-                ops.push(b'\\');
-            }
-            ops.push(b);
-        }
-        self.raw(") Tj ET\n");
+        let ops = text_ops(x, y, size, bold, grey, text);
+        self.pages.last_mut().unwrap().extend(ops);
     }
 
     /// A rule across the page at `y`.
@@ -140,13 +150,7 @@ impl Doc {
     /// `boxes` the first one is a tick box.
     fn table(&mut self, cols: &[(&str, f64, bool, bool)], rows: &[Vec<String>], boxes: bool) {
         self.room(40.0);
-        self.y -= 12.0;
-        for &(title, x, right, _) in cols {
-            let x = if right { x - width(title, 7.0) } else { x };
-            self.text(x, self.y, 7.0, true, GREY, title);
-        }
-        self.y -= 5.0;
-        self.rule(self.y, 0.8, INK);
+        self.titles(cols);
         let last = cols.len() - 1;
         let room = W - M - cols[last].1;
         for (i, row) in rows.iter().enumerate() {
@@ -155,7 +159,10 @@ impl Doc {
                 false => wrap(&row[last], 9.0, room),
             };
             let h = 18.0 + 11.0 * (lines.len() - 1) as f64;
-            self.room(h);
+            // a table that goes on to a new page says again what its columns are
+            if self.room(h) {
+                self.titles(cols);
+            }
             if i % 2 == 1 {
                 self.rect(M, self.y - h, W - 2.0 * M, h, Some(SHADE));
             }
@@ -174,6 +181,29 @@ impl Doc {
             }
             self.y -= h;
             self.rule(self.y, 0.3, RULE);
+        }
+    }
+}
+
+impl Doc {
+    /// A table's column titles and the rule under them.
+    fn titles(&mut self, cols: &[(&str, f64, bool, bool)]) {
+        self.y -= 12.0;
+        for &(title, x, right, _) in cols {
+            let x = if right { x - width(title, 7.0) } else { x };
+            self.text(x, self.y, 7.0, true, GREY, title);
+        }
+        self.y -= 5.0;
+        self.rule(self.y, 0.8, INK);
+    }
+
+    /// Each page's number at its foot, after `title`: `Meuble — page 2 sur 5`.
+    fn number(&mut self, title: &str) {
+        let n = self.pages.len();
+        for i in 0..n {
+            let text = format!("{title} — page {} sur {n}", i + 1);
+            let x = W - M - width(&text, 7.5);
+            self.pages[i].extend(text_ops(x, M / 2.0, 7.5, false, GREY, &text));
         }
     }
 }
@@ -205,25 +235,32 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         H - M
     ));
     doc.y -= 34.0;
-    doc.text(M, doc.y, 22.0, true, INK, &format!("{title} — Cut list"));
+    doc.text(
+        M,
+        doc.y,
+        22.0,
+        true,
+        INK,
+        &format!("{title} — Liste de débit"),
+    );
     doc.y -= 16.0;
     let sized = match list["size"].as_str() {
         Some("cut") => format!(
-            "cut sizes: finished less the {} mm banding on each banded edge",
-            shown(&list["banding_mm"])
+            "cotes de coupe, soit les cotes finies moins {} mm par chant plaqué",
+            fr::num(&list["banding_mm"])
         ),
-        _ => "finished sizes".into(),
+        _ => "cotes finies".into(),
     };
-    let about = format!("All sizes in {units}, length × width × thickness, {sized}.");
+    let about = format!("Cotes en {units}, longueur × largeur × épaisseur, {sized}.");
     doc.text(M, doc.y, 9.0, false, GREY, &about);
     doc.y -= 11.0;
-    let legend =
-        "Grain runs along the length. Banded edges: L along the length, W along the width.";
+    let legend = "Fil du bois dans le sens de la longueur. Chants plaqués : Lo sur les longueurs, \
+                  La sur les largeurs.";
     doc.text(M, doc.y, 9.0, false, GREY, legend);
     // What the list does not lay out or cannot split heads it, so that it is not missed: a
     // dozen names each, the rest counted, so that the tiles below stay on the first page.
     let named = |names: Vec<&str>| match names.len() {
-        n if n > 12 => format!("{} and {} more", names[..12].join(", "), n - 12),
+        n if n > 12 => format!("{} et {} autres", names[..12].join(", "), n - 12),
         _ => names.join(", "),
     };
     let mut warnings = Vec::new();
@@ -231,7 +268,8 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     if !oversize.is_empty() {
         let big: Vec<&str> = oversize.iter().filter_map(|p| p["part"].as_str()).collect();
         warnings.push(format!(
-            "Not laid out, too big for the sheet less its trim: {}. See the note under the sheets.",
+            "Non calepinées, trop grandes pour le panneau moins son délignage : {}. Voir la note sous \
+             les panneaux à acheter.",
             named(big)
         ));
     }
@@ -239,7 +277,8 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     if !hollow.is_empty() {
         let names: Vec<&str> = hollow.iter().filter_map(|n| n.as_str()).collect();
         warnings.push(format!(
-            "Hollow bodies, not in this list: {}. Draw each as separate parts.",
+            "Corps évidés, absents de cette liste : {}. Dessiner chacun en pièces séparées \
+             (montants et traverses).",
             named(names)
         ));
     }
@@ -254,13 +293,13 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     // Four tiles: pieces, part sizes, board area, sheets.
     let (area, unit) = if imperial {
         (
-            format!("{:.2}", list["area_ft2"].as_f64().unwrap_or(0.0)),
-            "board area (ft²)",
+            format!("{:.2}", list["area_ft2"].as_f64().unwrap_or(0.0)).replace('.', ","),
+            "surface des pièces (ft²)",
         )
     } else {
         (
-            format!("{:.2}", list["area_m2"].as_f64().unwrap_or(0.0)),
-            "board area (m²)",
+            format!("{:.2}", list["area_m2"].as_f64().unwrap_or(0.0)).replace('.', ","),
+            "surface des pièces (m²)",
         )
     };
     let count: u64 = sheets.iter().filter_map(|s| s["sheets"].as_u64()).sum();
@@ -273,12 +312,12 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     let mixed =
         (sheets.iter()).any(|s| !s["size_mm"].is_null() && s["size_mm"] != list["sheet_mm"]);
     let sheets_label = match mixed {
-        true => "sheets, sizes by material".to_string(),
-        false => format!("sheets {size}"),
+        true => "panneaux, format par matériau".to_string(),
+        false => format!("panneaux de {size}"),
     };
     let tiles = [
-        (shown(&list["boards"]), "pieces to cut"),
-        (parts.len().to_string(), "part sizes"),
+        (shown(&list["boards"]), "pièces à débiter"),
+        (parts.len().to_string(), "cotes différentes"),
         (area, unit),
         (count.to_string(), sheets_label.as_str()),
     ];
@@ -294,14 +333,14 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
 
     // One table per material and thickness, in the order of the sheets to buy.
     let cols = [
-        ("CUT", M + 4.0, false, false),
-        ("QTY", M + 52.0, true, false),
-        ("LENGTH", M + 110.0, true, true),
-        ("WIDTH", M + 160.0, true, true),
-        ("THICK", M + 200.0, true, false),
-        ("GRAIN", M + 212.0, false, false),
-        ("EDGES", M + 244.0, false, true),
-        ("PARTS", M + 284.0, false, false),
+        ("COUPÉ", M + 4.0, false, false),
+        ("QTÉ", M + 52.0, true, false),
+        ("LONGUEUR", M + 110.0, true, true),
+        ("LARGEUR", M + 160.0, true, true),
+        ("ÉP.", M + 200.0, true, false),
+        ("FIL", M + 212.0, false, false),
+        ("CHANTS", M + 244.0, false, true),
+        ("PIÈCES", M + 284.0, false, false),
     ];
     // Material, then thickness (the rows come thinnest first), as the sheets to buy.
     let mut groups: Vec<&Value> = Vec::new();
@@ -322,16 +361,16 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
                 vec![
                     String::new(),
                     shown(&p["qty"]),
-                    shown(&p["length"]),
-                    shown(&p["width"]),
-                    shown(&p["thickness"]),
-                    if p["grain"] == true { "yes" } else { "" }.into(),
-                    crate::cutlist::mark(
+                    fr::num(&p["length"]),
+                    fr::num(&p["width"]),
+                    fr::num(&p["thickness"]),
+                    if p["grain"] == true { "oui" } else { "" }.into(),
+                    fr::edges(
                         p["banding"]["length"].as_u64().unwrap_or(0),
                         p["banding"]["width"].as_u64().unwrap_or(0),
                     ),
                     match p["note"].as_str() {
-                        Some(note) => format!("{} ({note})", names.join(", ")),
+                        Some(note) => format!("{} ({})", names.join(", "), fr::note(note)),
                         None => names.join(", "),
                     },
                 ]
@@ -343,29 +382,29 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
             .filter_map(|p| p["qty"].as_f64())
             .sum();
         let material = match sheet["material"].as_str().unwrap_or("") {
-            "" => "No material",
-            m => m,
+            "" => "Sans matériau".to_string(),
+            m => fr::material(m),
         };
-        let heading = format!("{material} — {} {units}", shown(&sheet["thickness"]));
-        let s = if pieces == 1.0 { "" } else { "s" };
-        doc.heading(&heading, &format!("({pieces} piece{s})"));
+        let heading = format!("{material} — {} {units}", fr::num(&sheet["thickness"]));
+        let pieces_word = fr::plural(pieces, "pièce", "pièces");
+        doc.heading(&heading, &format!("({pieces} {pieces_word})"));
         doc.table(&cols, &rows, true);
     }
 
-    doc.heading("Sheet stock to buy", "");
+    doc.heading("Panneaux à acheter", "");
     let (area_title, per_m2) = if imperial {
-        ("AREA (FT²)", 10.7639)
+        ("SURFACE (FT²)", 10.7639)
     } else {
-        ("AREA (M²)", 1.0)
+        ("SURFACE (M²)", 1.0)
     };
     let stock: Vec<Vec<String>> = (sheets.iter())
         .map(|s| {
             let area = s["area_m2"].as_f64().unwrap_or(0.0) * per_m2;
             vec![
-                s["material"].as_str().unwrap_or("").into(),
-                format!("{} {units}", shown(&s["thickness"])),
-                format!("{area:.2}"),
-                format!("{} %", shown(&s["yield_pct"])),
+                fr::material(s["material"].as_str().unwrap_or("")),
+                format!("{} {units}", fr::num(&s["thickness"])),
+                format!("{area:.2}").replace('.', ","),
+                format!("{} %", fr::num(&s["yield_pct"])),
                 match mixed {
                     true => format!(
                         "{} ({} × {})",
@@ -379,39 +418,43 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         })
         .collect();
     let sheets_title = match mixed {
-        true => "SHEETS".to_string(),
-        false => format!("SHEETS {size}"),
+        true => "PANNEAUX".to_string(),
+        false => format!("PANNEAUX {size}"),
     };
     let stock_cols = [
-        ("MATERIAL", M + 4.0, false, false),
-        ("THICK", M + 250.0, true, false),
+        ("MATÉRIAU", M + 4.0, false, false),
+        ("ÉP.", M + 250.0, true, false),
         (area_title, M + 330.0, true, false),
-        ("YIELD", M + 400.0, true, false),
+        ("RENDEMENT", M + 400.0, true, false),
         (&sheets_title, W - M - 4.0, true, false),
     ];
     doc.table(&stock_cols, &stock, false);
     let sized = match mixed {
-        true => format!("{size} mm sheets but where a material has its own"),
-        false => format!("{size} mm sheets"),
+        true => {
+            format!("panneaux de {size} mm, sauf pour les matériaux qui ont leur propre format")
+        }
+        false => format!("panneaux de {size} mm"),
     };
     let mut note = format!(
-        "Sheets are counted from the cutting layouts: {sized}, {} mm saw kerf between parts, {} mm trimmed off each edge. Yield is the share of the sheets that becomes parts.",
-        shown(&list["kerf_mm"]),
-        shown(&list["trim_mm"])
+        "Panneaux comptés d'après les plans de découpe : {sized}, trait de scie de {} mm entre \
+         les pièces, délignage de {} mm sur chaque bord. Le rendement est la part des panneaux \
+         qui devient des pièces.",
+        fr::num(&list["kerf_mm"]),
+        fr::num(&list["trim_mm"])
     );
     if !oversize.is_empty() {
         let big: Vec<String> = (oversize.iter())
             .map(|p| {
-                let (l, w) = (shown(&p["length"]), shown(&p["width"]));
+                let (l, w) = (fr::num(&p["length"]), fr::num(&p["width"]));
                 let (part, why) = (p["part"].as_str(), p["reason"].as_str());
                 format!(
-                    "{} ({l} × {w} mm): {}",
+                    "{} ({l} × {w} mm) : {}",
                     part.unwrap_or(""),
-                    why.unwrap_or("")
+                    fr::reason(why.unwrap_or(""))
                 )
             })
             .collect();
-        note += &format!(" Not laid out and not counted: {}.", big.join("; "));
+        note += &format!(" Non calepinées et non comptées : {}.", big.join(" ; "));
     }
     let lines = wrap(&note, 7.5, W - 2.0 * M);
     doc.room(6.0 + 10.0 * lines.len() as f64);
@@ -421,78 +464,95 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         doc.text(M, doc.y, 7.5, false, GREY, &line);
     }
 
-    // Worktops and timber: bought to length, not on a sheet.
+    // Worktops and timber: bought to length, not on a sheet. Equal pieces share a line.
     let bought = [
-        ("worktops", "Worktops, bought to length"),
-        ("timber", "Timber, bought to length"),
+        ("worktops", "Plans de travail, achetés à la longueur"),
+        ("timber", "Bois massif, acheté à la longueur"),
     ];
     for (key, heading) in bought {
-        let parts = list[key].as_array().unwrap_or(&none);
-        if parts.is_empty() {
+        let pieces = list[key].as_array().unwrap_or(&none);
+        if pieces.is_empty() {
             continue;
         }
+        let size = |w: &Value| {
+            [&w["length"], &w["width"], &w["thickness"], &w["material"]].map(|v| v.to_string())
+        };
+        let mut lines: Vec<(&Value, Vec<&str>)> = Vec::new();
+        for w in pieces {
+            let name = w["part"].as_str().unwrap_or("");
+            match lines.iter_mut().find(|(first, _)| size(first) == size(w)) {
+                Some((_, names)) => names.push(name),
+                None => lines.push((w, vec![name])),
+            }
+        }
         doc.heading(heading, "");
-        let rows: Vec<Vec<String>> = (parts.iter())
-            .map(|w| {
+        let rows: Vec<Vec<String>> = (lines.iter())
+            .map(|(w, names)| {
                 vec![
                     String::new(),
-                    shown(&w["length"]),
-                    shown(&w["width"]),
-                    format!("{} {units}", shown(&w["thickness"])),
-                    w["material"].as_str().unwrap_or("").into(),
-                    shown(&w["part"]),
+                    names.len().to_string(),
+                    fr::num(&w["length"]),
+                    fr::num(&w["width"]),
+                    format!("{} {units}", fr::num(&w["thickness"])),
+                    fr::material(w["material"].as_str().unwrap_or("")),
+                    names.join(", "),
                 ]
             })
             .collect();
         let cols = [
-            ("GOT", M + 4.0, false, false),
-            ("LENGTH", M + 110.0, true, true),
-            ("WIDTH", M + 160.0, true, true),
-            ("THICK", M + 220.0, true, false),
-            ("MATERIAL", M + 240.0, false, false),
-            ("PART", M + 360.0, false, false),
+            ("ACHETÉ", M + 4.0, false, false),
+            ("QTÉ", M + 62.0, true, false),
+            ("LONGUEUR", M + 120.0, true, true),
+            ("LARGEUR", M + 170.0, true, true),
+            ("ÉP.", M + 220.0, true, false),
+            ("MATÉRIAU", M + 232.0, false, false),
+            ("PIÈCES", M + 330.0, false, false),
         ];
         doc.table(&cols, &rows, true);
     }
 
     let banding = list["banding"].as_array().unwrap_or(&none);
     if !banding.is_empty() {
-        let note = format!("({} mm, plus 10 % waste)", shown(&list["banding_mm"]));
-        doc.heading("Edge banding to buy", &note);
+        let note = format!(
+            "({} mm, chute de 10 % comprise)",
+            fr::num(&list["banding_mm"])
+        );
+        doc.heading("Chant à acheter", &note);
         let (key, title) = if imperial {
-            ("feet", "FEET")
+            ("feet", "PIEDS")
         } else {
-            ("metres", "METRES")
+            ("metres", "MÈTRES")
         };
         let rows: Vec<Vec<String>> = (banding.iter())
             .map(|b| {
+                let length = (b[key].as_f64().unwrap_or(0.0) * 10.0).ceil() / 10.0; // up: to buy
                 vec![
-                    b["material"].as_str().unwrap_or("").into(),
-                    format!("{} {units}", shown(&b["thickness"])),
-                    format!(
-                        "{:.1}",
-                        (b[key].as_f64().unwrap_or(0.0) * 10.0).ceil() / 10.0
-                    ), // up: to buy
+                    fr::material(b["material"].as_str().unwrap_or("")),
+                    format!("{} {units}", fr::num(&b["thickness"])),
+                    format!("{length:.1}").replace('.', ","),
                 ]
             })
             .collect();
         let cols = [
-            ("MATERIAL", M + 4.0, false, false),
-            ("BOARD THICK", M + 300.0, true, false),
+            ("MATÉRIAU", M + 4.0, false, false),
+            ("ÉP. DU PANNEAU", M + 300.0, true, false),
             (title, W - M - 4.0, true, false),
         ];
         doc.table(&cols, &rows, false);
     }
 
     if !hardware.is_empty() {
-        doc.heading("Hardware", "");
+        doc.heading("Quincaillerie", "");
         let rows: Vec<Vec<String>> = (hardware.iter())
-            .map(|h| vec![String::new(), shown(&h["qty"]), shown(&h["item"])])
+            .map(|h| {
+                let item = fr::item(h["item"].as_str().unwrap_or(""));
+                vec![String::new(), shown(&h["qty"]), item]
+            })
             .collect();
         let hw_cols = [
-            ("GOT", M + 4.0, false, false),
-            ("QTY", M + 52.0, true, false),
-            ("ITEM", M + 66.0, false, false),
+            ("ACHETÉ", M + 4.0, false, false),
+            ("QTÉ", M + 62.0, true, false),
+            ("ARTICLE", M + 76.0, false, false),
         ];
         doc.table(&hw_cols, &rows, true);
     }
@@ -500,24 +560,26 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     // Cost (#56): with prices given, even if none matches: the lines priced and those without.
     let lines = list["cost"]["lines"].as_array().unwrap_or(&none);
     if list["cost"]["given"] == true {
-        let total = shown(&list["cost"]["total"]);
+        let total = fr::num(&list["cost"]["total"]);
         doc.heading(
-            "Cost",
-            &format!("estimate {total}, from the prices in Woodwork settings"),
+            "Coût",
+            &format!("estimation {total}, d'après les prix des réglages Woodwork"),
         );
         let rows: Vec<Vec<String>> = (lines.iter())
             .map(|l| {
-                let price = |k: &str| l.get(k).map_or("no price".to_string(), shown);
-                let qty = format!("{} {}", shown(&l["qty"]), shown(&l["unit"]));
-                vec![qty, price("price"), price("total"), shown(&l["item"])]
+                let price = |k: &str| l.get(k).map_or("sans prix".to_string(), fr::num);
+                let unit = fr::unit(l["unit"].as_str().unwrap_or(""));
+                let qty = format!("{} {unit}", fr::num(&l["qty"]));
+                let item = fr::item(l["item"].as_str().unwrap_or(""));
+                vec![qty, price("price"), price("total"), item]
             })
             .collect();
         // the item last: the one column that wraps
         let cost_cols = [
-            ("QTY", M + 4.0, false, false),
-            ("PRICE", M + 110.0, true, false),
+            ("QTÉ", M + 4.0, false, false),
+            ("PRIX", M + 110.0, true, false),
             ("TOTAL", M + 160.0, true, false),
-            ("ITEM", M + 175.0, false, false),
+            ("ARTICLE", M + 175.0, false, false),
         ];
         doc.table(&cost_cols, &rows, false);
     }
@@ -525,6 +587,7 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     if diagrams {
         cutting_diagrams(&mut doc, list);
     }
+    doc.number(title);
     assemble(&doc.pages)
 }
 
@@ -548,17 +611,17 @@ fn cutting_diagrams(doc: &mut Doc, list: &Value) {
             .map(|i| i as usize)
             .filter(|&i| i < parts.len())
     };
-    let size = |row: &Value| format!("{} × {}", shown(&row["length"]), shown(&row["width"]));
+    let size = |row: &Value| format!("{} × {}", fr::num(&row["length"]), fr::num(&row["width"]));
     doc.pages.push(Vec::new());
     doc.y = H - M - 4.0;
-    doc.text(M, doc.y - 18.0, 18.0, true, INK, "Cutting diagrams");
+    doc.text(M, doc.y - 18.0, 18.0, true, INK, "Plans de découpe");
     doc.y -= 30.0;
     let legend = [
-        ("NO.", M + 22.0, true, true),
-        ("QTY", M + 52.0, true, false),
-        ("LENGTH", M + 110.0, true, true),
-        ("WIDTH", M + 160.0, true, true),
-        ("PARTS", M + 180.0, false, false),
+        ("N°", M + 22.0, true, true),
+        ("QTÉ", M + 52.0, true, false),
+        ("LONGUEUR", M + 110.0, true, true),
+        ("LARGEUR", M + 160.0, true, true),
+        ("PIÈCES", M + 180.0, false, false),
     ];
     let mut next = 0;
     for group in list["sheets"].as_array().unwrap_or(&none) {
@@ -569,18 +632,24 @@ fn cutting_diagrams(doc: &mut Doc, list: &Value) {
             continue;
         }
         let material = match group["material"].as_str().unwrap_or("") {
-            "" => "No material",
-            m => m,
+            "" => "Sans matériau".to_string(),
+            m => fr::material(m),
         };
-        let title = format!("{material} — {} {units}", shown(&group["thickness"]));
-        let s = if n == 1 { "" } else { "s" };
-        doc.heading(&title, &format!("({n} sheet{s}, sizes in {units})"));
+        let title = format!("{material} — {} {units}", fr::num(&group["thickness"]));
+        let word = fr::plural(n as f64, "panneau", "panneaux");
         let mut rows: Vec<usize> = (sheets.iter())
             .flat_map(|l| l["parts"].as_array().unwrap_or(&none))
             .filter_map(row)
             .collect();
         rows.sort();
         rows.dedup();
+        // The heading, its legend and the first sheet on one page: a legend is not left at the
+        // foot of a page with its sheets on the next.
+        let first = (sheets[0]["size"][1].as_f64().unwrap_or(1220.0)) * (W - 2.0 * M)
+            / sheets[0]["size"][0].as_f64().unwrap_or(2440.0);
+        let together = 38.0 + 17.0 + 18.0 * rows.len() as f64 + first + 34.0;
+        doc.room(together.min(H - 2.0 * M));
+        doc.heading(&title, &format!("({n} {word}, cotes en {units})"));
         let rows: Vec<Vec<String>> = (rows.iter())
             .map(|&i| {
                 let row = &parts[i];
@@ -589,8 +658,8 @@ fn cutting_diagrams(doc: &mut Doc, list: &Value) {
                 vec![
                     (i + 1).to_string(),
                     shown(&row["qty"]),
-                    shown(&row["length"]),
-                    shown(&row["width"]),
+                    fr::num(&row["length"]),
+                    fr::num(&row["width"]),
                     names.join(", "),
                 ]
             })
@@ -606,13 +675,13 @@ fn cutting_diagrams(doc: &mut Doc, list: &Value) {
             let dh = sw * scale;
             doc.room(dh + 34.0);
             doc.y -= 18.0;
-            let head = format!("{title}   ·   sheet {} of {n}", k + 1);
+            let head = format!("{title}   ·   panneau {} sur {n}", k + 1);
             doc.text(M, doc.y, 9.5, true, INK, &head);
             let note = format!(
-                "{} × {} mm, yield {} %",
-                shown(&sheet["size"][0]),
-                shown(&sheet["size"][1]),
-                shown(&sheet["yield_pct"])
+                "{} × {} mm, rendement {} %",
+                fr::num(&sheet["size"][0]),
+                fr::num(&sheet["size"][1]),
+                fr::num(&sheet["yield_pct"])
             );
             doc.text(W - M - width(&note, 8.5), doc.y, 8.5, false, GREY, &note);
             doc.y -= 6.0 + dh;
