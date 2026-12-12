@@ -131,10 +131,13 @@ def test_choices_have_titles(approval):
     sections = [e["name"] for e in manifest["runtime"]["entries"] if e["name"].startswith("settings-")]
     assert sections == [f"settings-{s}" for s in ("general", "fronts", "doors", "drawers", "plinth", "joinery", "cutlist", "display")]
     assert manifest["runtime"]["ribbon_groups"] == [
-        {"label": "Woodwork settings", "icon": "icons/settings.svg", "entries": sections}], manifest["runtime"]["ribbon_groups"]
-    titles = ["General", "Fronts", "Doors", "Drawer", "Plinth and wall mount", "Joinery", "Cut list", "Display"]
+        {"label": "Réglages Woodwork", "icon": "icons/settings.svg", "entries": sections}], manifest["runtime"]["ribbon_groups"]
+    # the French fork's menu names (fr/GLOSSAIRE.md)
+    titles = ["Réglages généraux", "Réglages des façades", "Réglages des portes", "Réglages des tiroirs",
+              "Réglages du socle et de la fixation murale", "Réglages des assemblages",
+              "Réglages de la liste de débit", "Réglages d'affichage"]
     slots = {e["name"]: e.get("slots") for e in manifest["runtime"]["entries"] if e["name"].startswith("settings")}
-    assert slots == {s: [{"kind": "menu", "name": f"{t} settings"}] for s, t in zip(sections, titles)}, slots
+    assert slots == {s: [{"kind": "menu", "name": t}] for s, t in zip(sections, titles)}, slots
     # Settings only store values, so their dialogs have no Preview box: a job has none. Display
     # keeps it, as its preview shows See-through boards.
     jobs = {e["name"] for e in manifest["runtime"]["entries"] if e["name"].startswith("settings-") and e.get("job")}
@@ -236,8 +239,9 @@ def test_workshop_listing_matches_the_plugin(approval):
     assert listed >= groups, sorted(groups - listed)
     for f in workshop["files"]:
         assert "asset" in f or (ROOT / f["path"]).is_file(), f
-    # SolidCraft offers the next release on the plugin's card, however it was installed
-    assert manifest["updates"] == {"github": "TomasDJo/solidcraft-woodwork"}, manifest.get("updates")
+    # SolidCraft offers the next release on the plugin's card, however it was installed: the
+    # French fork's, so an upstream release does not replace it
+    assert manifest["updates"] == {"github": "didlawowo/solidcraft-woodwork"}, manifest.get("updates")
 
 
 def test_fuel_covers_apply_settings_on_a_bench(approval):
