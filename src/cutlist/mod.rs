@@ -1519,7 +1519,7 @@ Worktop stock,Thickness (mm),Length (mm),Count
         |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
     if !no_material.is_empty() {
         said.push(format!(
-            "{} with no material, not in the cut list: give the real boards among them a material to list them: {}",
+            "{} with no material, not in the cut list: give the real boards among them a material (Woodwork Material) to list them: {}",
             plural(no_material.len(), "part", "parts"),
             crate::some_names(&no_material, 200)
         ));

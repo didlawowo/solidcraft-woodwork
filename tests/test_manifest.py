@@ -11,13 +11,12 @@ WHEN = "x-solidcraft-visible-when"
 PICKS = "x-solidcraft-selection"  # a pick field of another name (Cabinet's Line): exactly version 1 and accept
 # The Cabinet's selection may be left empty (#335): a new cabinet needs none, so an agent may
 # call the tool without it. Every other entry's selection may be left out too, except Apply
-# settings': an empty one there means every cabinet. Every other field is required, as the
-# dialog's order needs.
+# settings': an empty one there means every cabinet. The cut list's Reply came after scripts
+# called it without one: left out, the reply is full. Every other field is required, as the
+# dialog's order needs; the entries with a field a call may leave out draw them as declared.
 MAY_BE_EMPTY = {("cabinet", "selection"), ("material", "selection"), ("panel", "selection"),
                 ("base", "selection"), ("bolts", "selection"), ("worktop", "selection"),
-                ("drawing", "selection"), ("drawers", "selection"),
-                # Added after scripts called the cut list without it: left out, the reply is full.
-                ("cutlist", "reply")}
+                ("drawing", "selection"), ("drawers", "selection"), ("cutlist", "reply")}
 
 
 def conditions(condition):
@@ -183,6 +182,8 @@ def test_the_other_entries_need_no_selection(approval):
     the dialog."""
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
     entries = {e["name"]: e["input_schema"] for e in manifest["runtime"]["entries"]}
+    # the cut list's Reply may be left out too: its fields stay in the order they are declared
+    assert entries["cutlist"].get("x-solidcraft-field-order") == "declared"
     for name in ("material", "panel", "base", "bolts", "worktop", "drawing", "drawers"):
         schema = entries[name]
         assert "selection" not in schema.get("required", []), name

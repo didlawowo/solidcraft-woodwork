@@ -1564,7 +1564,7 @@ the field empty. The reply then has `saved` (the file's name, or the names for D
 
 **Sheet size by material** and **Prices**, at the end of the dialog, are the cut list settings'
 fields of those names for this run only: a script or an agent passes the sheet sizes it buys
-(`Spruce 3-ply = 2500x1250`) without changing the settings. Left empty, they keep the settings'.
+(`Spruce 3-ply = 2500x1250`) without changing the settings. Given, a field replaces the whole of the settings' one: list every material, or every price, the run needs. Left empty, they keep the settings'.
 **Reply** is for a script or an agent: `short` leaves out of the
 reply the CSV, the cutting layouts and the parts (`csv`, `layouts`, `parts`), which grow with the
 design and push the rest past what a reader shows; the sheets to buy, the warnings, the cost and
@@ -1699,7 +1699,7 @@ list shows them). Layouts are always in mm (`layout_units`), also in a design in
 `left_out` holds the names of the bodies the list left out (none of ours, and not a board of
 your own), and `message` says how many there were, naming a few. `no_material` holds those of
 them that would be listed with a material of their own (a board split off another loses its
-material): the message names them first, so that they get one (Woodwork Material). A design with none of Woodwork's own boards replies with no boards and the
+material): the message names them first, so that the real boards among them get one (Woodwork Material); a model of equipment, a cloth or a glass stays without. A design with none of Woodwork's own boards replies with no boards and the
 same names, instead of refusing.
 
 ## Drawing
