@@ -1663,11 +1663,12 @@ parts.
 two), on A4 sheets of 3 x 8 labels of 70 x 37 mm without margins (Herma or Avery 3474), with
 thin lines where the labels meet. Each label has the board's name, its size (length x width x
 thickness, as the list shows it), its material, its number and sheet in the cutting diagrams
-(`#12, sheet 3 of 5`, sheets counted per material and thickness), and a small drawing of the
-part, length across: its banded edges thick (named too, `edges L1`) and an arrow along the
+(`n° 12, panneau 3 sur 5`, sheets counted per material and thickness), and a small drawing of the
+part, length across: its banded edges thick (named too, `chants Lo1`) and an arrow along the
 length when it has a grain. The labels follow the cutting diagrams sheet by sheet, so a
-sheet's parts come off it in label order; boards on no sheet come last, marked "bought to
-length" (worktops) or "not on a sheet" (too big). A long name is set smaller, down to 7 pt,
+sheet's parts come off it in label order; boards on no sheet come last, marked "acheté à la
+longueur" (worktops) or "hors panneau" (too big). A board with a note says so in a word
+(`entaillé`, `rainuré`, `à entures`). A long name is set smaller, down to 7 pt,
 then cut short with `...`.
 
 ### DXF

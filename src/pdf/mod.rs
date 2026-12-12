@@ -116,7 +116,9 @@ impl Doc {
 
     fn text(&mut self, x: f64, y: f64, size: f64, bold: bool, grey: f64, text: &str) {
         let ops = text_ops(x, y, size, bold, grey, text);
-        self.pages.last_mut().unwrap().extend(ops);
+        if let Some(page) = self.pages.last_mut() {
+            page.extend(ops);
+        }
     }
 
     /// A rule across the page at `y`.
@@ -152,12 +154,8 @@ impl Doc {
         self.room(40.0);
         self.titles(cols);
         let last = cols.len() - 1;
-        let room = W - M - cols[last].1;
         for (i, row) in rows.iter().enumerate() {
-            let lines = match cols[last].2 {
-                true => vec![row[last].clone()],
-                false => wrap(&row[last], 9.0, room),
-            };
+            let lines = cell_lines(cols, row);
             let h = 18.0 + 11.0 * (lines.len() - 1) as f64;
             // a table that goes on to a new page says again what its columns are
             if self.room(h) {
@@ -183,6 +181,25 @@ impl Doc {
             self.rule(self.y, 0.3, RULE);
         }
     }
+}
+
+/// A table row's last cell as it is printed: on one line when right aligned, else wrapped to
+/// the room left of the page.
+fn cell_lines(cols: &[(&str, f64, bool, bool)], row: &[String]) -> Vec<String> {
+    let last = cols.len() - 1;
+    match (cols[last].2, row.get(last)) {
+        (_, None) => vec![String::new()],
+        (true, Some(cell)) => vec![cell.clone()],
+        (false, Some(cell)) => wrap(cell, 9.0, W - M - cols[last].1),
+    }
+}
+
+/// How tall `table` draws its column titles and `rows`.
+fn table_height(cols: &[(&str, f64, bool, bool)], rows: &[Vec<String>]) -> f64 {
+    let lines = rows.iter().map(|row| cell_lines(cols, row).len());
+    17.0 + lines
+        .map(|n| 18.0 + 11.0 * n.saturating_sub(1) as f64)
+        .sum::<f64>()
 }
 
 impl Doc {
@@ -305,8 +322,8 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     let count: u64 = sheets.iter().filter_map(|s| s["sheets"].as_u64()).sum();
     let size = format!(
         "{} × {}",
-        shown(&list["sheet_mm"][0]),
-        shown(&list["sheet_mm"][1])
+        fr::num(&list["sheet_mm"][0]),
+        fr::num(&list["sheet_mm"][1])
     );
     // a material with a sheet size of its own (Woodwork settings' `sheets`)
     let mixed =
@@ -409,8 +426,8 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
                     true => format!(
                         "{} ({} × {})",
                         shown(&s["sheets"]),
-                        shown(&s["size_mm"][0]),
-                        shown(&s["size_mm"][1])
+                        fr::num(&s["size_mm"][0]),
+                        fr::num(&s["size_mm"][1])
                     ),
                     false => shown(&s["sheets"]),
                 },
@@ -570,7 +587,12 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
                 let price = |k: &str| l.get(k).map_or("sans prix".to_string(), fr::num);
                 let unit = fr::unit(l["unit"].as_str().unwrap_or(""));
                 let qty = format!("{} {unit}", fr::num(&l["qty"]));
-                let item = fr::item(l["item"].as_str().unwrap_or(""));
+                let item = l["item"].as_str().unwrap_or("");
+                // hardware by its words, sheets, banding and timber by their material only
+                let item = match l["unit"].as_str() {
+                    Some("pcs") => fr::item(item),
+                    _ => fr::sized(item),
+                };
                 vec![qty, price("price"), price("total"), item]
             })
             .collect();
@@ -643,13 +665,6 @@ fn cutting_diagrams(doc: &mut Doc, list: &Value) {
             .collect();
         rows.sort();
         rows.dedup();
-        // The heading, its legend and the first sheet on one page: a legend is not left at the
-        // foot of a page with its sheets on the next.
-        let first = (sheets[0]["size"][1].as_f64().unwrap_or(1220.0)) * (W - 2.0 * M)
-            / sheets[0]["size"][0].as_f64().unwrap_or(2440.0);
-        let together = 38.0 + 17.0 + 18.0 * rows.len() as f64 + first + 34.0;
-        doc.room(together.min(H - 2.0 * M));
-        doc.heading(&title, &format!("({n} {word}, cotes en {units})"));
         let rows: Vec<Vec<String>> = (rows.iter())
             .map(|&i| {
                 let row = &parts[i];
@@ -664,6 +679,20 @@ fn cutting_diagrams(doc: &mut Doc, list: &Value) {
                 ]
             })
             .collect();
+        // The heading, its legend and the first sheet on one page: a legend is not left at the
+        // foot of a page with its sheets on the next. At most a page under the title, so that
+        // the title's own page is not left empty when they need a whole page.
+        let ratio = |s: &Value| {
+            let (l, w) = (s["size"][0].as_f64(), s["size"][1].as_f64());
+            match (l, w) {
+                (Some(l), Some(w)) if l > 0.0 => w / l,
+                _ => 0.5,
+            }
+        };
+        let first = ratio(&sheets[0]) * (W - 2.0 * M);
+        let together = 38.0 + table_height(&legend, &rows) + first + 34.0;
+        doc.room(together.min(H - 2.0 * M - 34.0));
+        doc.heading(&title, &format!("({n} {word}, cotes en {units})"));
         doc.table(&legend, &rows, false);
 
         for (k, sheet) in sheets.iter().enumerate() {

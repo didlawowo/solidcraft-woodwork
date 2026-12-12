@@ -291,12 +291,14 @@ fn labels_escape_and_shorten_names() {
 #[test]
 fn a_notched_side_says_so() {
     let mut cut = list(1);
-    cut["parts"][0]["note"] = json!("notched");
-    let pdf = render(&cut, "Kitchen", false);
-    assert!(String::from_utf8_lossy(&pdf).contains("notched"));
-    assert!(!String::from_utf8_lossy(&render(&list(1), "Kitchen", false)).contains("notched"));
+    cut["parts"][0]["note"] = json!(crate::cutlist::NOTCHED);
+    let pdf = String::from_utf8_lossy(&render(&cut, "Kitchen", false)).to_string();
+    assert!(pdf.contains("(entaill\u{fffd} pour la plinthe"), "{pdf}");
+    assert!(!pdf.contains("notched"));
+    let plain = String::from_utf8_lossy(&render(&list(1), "Kitchen", false)).to_string();
+    assert!(!plain.contains("entaill"));
     let mut boards = boards(2);
-    boards["parts"][0]["note"] = json!("notched");
+    boards["parts"][0]["note"] = json!(crate::cutlist::NOTCHED);
     let text = String::from_utf8_lossy(&labels::render(&boards)).to_string();
     assert!(
         text.contains("(n\u{fffd} 1, panneau 1 sur 1, entaill\u{fffd})"),
@@ -335,4 +337,73 @@ fn an_l_board_is_drawn_as_an_l_in_the_diagram() {
         .find(|l| l.contains(" m ") && l.ends_with(" h B"))
         .expect("an L path");
     assert_eq!(path.matches(" l ").count(), 5, "{path}");
+}
+
+#[test]
+fn the_french_of_the_cut_list_s_own_words() {
+    use crate::cutlist::{FINGERED, GROOVED, NOTCHED};
+    // notes that hold a `; ` of their own, alone and together
+    let notched = "entaillé pour la plinthe, cote prise au-dessus de l'entaille";
+    assert_eq!(fr::note(NOTCHED), notched);
+    let both = fr::note(&format!("{NOTCHED}; {GROOVED}"));
+    assert_eq!(
+        both,
+        format!("{notched} ; rainuré pour les coulisses du tiroir")
+    );
+    assert_eq!(
+        fr::note(FINGERED),
+        "assemblé à entures, cote prise sur les entures"
+    );
+    assert_eq!(fr::note("caster block"), "cale de roulette");
+    // Woodwork's materials, never a user's name that starts like one
+    assert_eq!(fr::material("Oak"), "Chêne");
+    assert_eq!(fr::material("Oak veneer"), "Oak veneer");
+    assert_eq!(fr::sized("Birch plywood 18"), "Contreplaqué bouleau 18");
+    assert_eq!(fr::sized("Softwood timber 48x98"), "Résineux 48x98");
+    assert_eq!(fr::sized("Oak veneer 18"), "Oak veneer 18");
+    // hardware: whole words, then the words inside, a round part's material last
+    assert_eq!(
+        fr::item("Glass, 4 mm, 612 x 492 mm"),
+        "Verre, 4 mm, 612 × 492 mm"
+    );
+    assert_eq!(fr::item("Screwdriver"), "Screwdriver");
+    assert_eq!(
+        fr::item("Drawer slide, full extension, pair"),
+        "Coulisse de tiroir, sortie totale, la paire"
+    );
+    assert_eq!(
+        fr::item("Round part, Ø40 x 100 mm, Oak"),
+        "Pièce ronde, Ø40 × 100 mm, Chêne"
+    );
+    assert_eq!(fr::unit("sheets"), "panneaux");
+    assert_eq!(fr::unit("pcs"), "pièces");
+    assert_eq!(
+        fr::reason("bigger than the sheet less its trim"),
+        "plus grande que le panneau moins son délignage"
+    );
+    assert_eq!(fr::edges(2, 1), "Lo2 La1");
+    assert_eq!(fr::num(&json!(18.5)), "18,5");
+}
+
+#[test]
+fn a_long_legend_stays_under_its_diagrams_title() {
+    // 30 sizes on one sheet: the legend and its sheet need more than a page, so they start
+    // under the title on its own page rather than leave that page with the title alone
+    let mut listed = list(30);
+    listed["sheets"][0]["sheets"] = json!(1);
+    let placed: Vec<Value> = (0..30)
+        .map(|i| {
+            json!({"part": format!("Cabinet Side ({i})"), "row": i, "x": 10.0,
+                        "y": 10.0 + 30.0 * i as f64, "w": 720.0, "h": 20.0, "rotated": false})
+        })
+        .collect();
+    listed["layouts"] = json!([{"material": "Birch plywood", "thickness": 18.0,
+        "size": [2440.0, 1220.0], "yield_pct": 30.2, "parts": placed}]);
+    let text = String::from_utf8_lossy(&render(&listed, "Kitchen", true)).to_string();
+    let pages: Vec<&str> = text.split("endstream").collect();
+    let title = (pages.iter())
+        .find(|p| p.contains("(Plans de d\u{fffd}coupe)"))
+        .expect("a page of diagrams");
+    assert!(title.contains("(N\u{fffd})"), "the legend under the title");
+    assert!(title.contains("(Contrepl"), "{title}");
 }

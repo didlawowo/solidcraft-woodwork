@@ -27,19 +27,34 @@ const MATERIALS: [(&str, &str); 6] = [
     ("Banding", "Chant"),
 ];
 
-/// A material, or a line that starts with one (`Birch plywood 18`); the user's own names stay.
+/// One of Woodwork's own materials in French; the user's own names stay, `Oak veneer` too.
 pub(crate) fn material(name: &str) -> String {
+    match MATERIALS.iter().find(|(en, _)| *en == name) {
+        Some((_, fr)) => fr.to_string(),
+        None => name.into(),
+    }
+}
+
+/// A line that starts with one of Woodwork's materials and its size (`Birch plywood 18`,
+/// `Softwood timber 48x98`): the material in French, the size as it is.
+pub(crate) fn sized(line: &str) -> String {
     for (en, fr) in MATERIALS {
-        if name == en || name.starts_with(&format!("{en} ")) {
-            return format!("{fr}{}", &name[en.len()..]);
+        let Some(rest) = line.strip_prefix(en) else {
+            continue;
+        };
+        if rest
+            .strip_prefix(' ')
+            .is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit()))
+        {
+            return format!("{fr}{rest}");
         }
     }
-    name.into()
+    line.into()
 }
 
 /// A hardware line's first words, longest first so that `Hinge, cup, half overlay` is not
 /// read as `Hinge, cup`.
-const ITEMS: [(&str, &str); 24] = [
+const ITEMS: [(&str, &str); 25] = [
     (
         "Hinge, cup, half overlay",
         "Charnière à boîtier, semi-applique",
@@ -67,6 +82,7 @@ const ITEMS: [(&str, &str); 24] = [
     ("Steel wall rail", "Rail mural en acier"),
     ("Cabinet hanger", "Ferrure de suspension"),
     ("Hardware", "Quincaillerie"),
+    ("Glass", "Verre"),
 ];
 
 /// Words inside a hardware line, after its first ones.
@@ -80,7 +96,7 @@ const WORDS: [(&str, &str); 5] = [
 
 /// A hardware or cost line in French: its known first words, then the material it names.
 pub(crate) fn item(line: &str) -> String {
-    let mut out = material(line);
+    let mut out = sized(line);
     for (en, fr) in ITEMS {
         // whole words only: `Screw` is not the start of `Screwdriver`
         let Some(rest) = out.strip_prefix(en) else {
@@ -103,21 +119,43 @@ pub(crate) fn item(line: &str) -> String {
     }
 }
 
-/// A board's note (`cutlist::NOTCHED`, `GROOVED`, `FINGERED`, a caster block), `; ` between.
+/// A board's notes (`cutlist::NOTCHED`, `GROOVED`, `FINGERED`, a caster block), `; ` between.
+/// The known notes hold a `; ` of their own, so they are replaced whole, before the
+/// separators.
 pub(crate) fn note(text: &str) -> String {
-    fn one(n: &str) -> &str {
-        match n {
-            crate::cutlist::NOTCHED => {
-                "entaillé pour la plinthe ; cote prise au-dessus de l'entaille"
-            }
-            crate::cutlist::GROOVED => "rainuré pour les coulisses du tiroir",
-            crate::cutlist::FINGERED => "assemblé à entures ; cote prise sur les entures",
-            "caster block" => "cale de roulette",
-            other => other,
-        }
+    let notes = [
+        (
+            crate::cutlist::NOTCHED,
+            "entaillé pour la plinthe, cote prise au-dessus de l'entaille",
+        ),
+        (
+            crate::cutlist::FINGERED,
+            "assemblé à entures, cote prise sur les entures",
+        ),
+        (
+            crate::cutlist::GROOVED,
+            "rainuré pour les coulisses du tiroir",
+        ),
+        ("caster block", "cale de roulette"),
+    ];
+    let mut out = text.to_string();
+    for (en, fr) in notes {
+        out = out.replace(en, fr);
     }
-    let notes: Vec<&str> = text.split("; ").map(one).collect();
-    notes.join(" ; ")
+    out.replace("; ", " ; ")
+}
+
+/// A board's note in a word, for its label: `entaillé`, `rainuré`, `à entures`.
+pub(crate) fn mark(text: &str) -> &'static str {
+    if text.contains(crate::cutlist::NOTCHED) {
+        "entaillé"
+    } else if text.contains(crate::cutlist::GROOVED) {
+        "rainuré"
+    } else if text.contains(crate::cutlist::FINGERED) {
+        "à entures"
+    } else {
+        "voir la fiche"
+    }
 }
 
 /// Why a part is not laid out (`oversize[].reason`).

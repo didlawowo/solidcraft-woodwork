@@ -109,11 +109,13 @@ pub fn render(list: &Value) -> Vec<u8> {
         let (size, material) = fit(&material, 8.5, room);
         doc.text(x, top - 36.0, size, false, INK, &material);
         let bottom = top - LH + 2.0 * PAD;
-        let cut = match row["note"].is_string() {
-            true => format!("{cut}, entaillé"),
-            false => cut.clone(),
+        let cut = match row["note"].as_str() {
+            Some(note) => format!("{cut}, {}", fr::mark(note)),
+            None => cut.clone(),
         };
-        doc.text(x, bottom, 8.5, false, GREY, &cut);
+        // clear of the part's sketch at the right of the label
+        let (size, cut) = fit(&cut, 8.5, room - 66.0);
+        doc.text(x, bottom, size, false, GREY, &cut);
         part(&mut doc, x, bottom, room, row);
     }
     if doc.pages.is_empty() {
