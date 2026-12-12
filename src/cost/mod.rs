@@ -7,7 +7,7 @@
 use serde_json::{json, Value};
 
 /// A name as it is matched: lower case, single spaces, a number as a number (`18.0` is `18`).
-fn key(name: &str) -> String {
+pub(crate) fn key(name: &str) -> String {
     let words = name.split_whitespace().map(|w| match w.parse::<f64>() {
         Ok(n) => format!("{n}"),
         Err(_) => w.to_lowercase(),
@@ -37,6 +37,18 @@ pub fn prices(text: &str) -> Result<Vec<(String, f64)>, String> {
 
 fn money(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
+}
+
+/// Whether a material's name gives `t` (mm) as a word of its own: `Back 5 mm`, `Oak 17mm`.
+fn names_thickness(material: &str, t: f64) -> bool {
+    (material.split_whitespace())
+        .filter_map(|word| {
+            word.trim_end_matches("mm")
+                .replace(',', ".")
+                .parse::<f64>()
+                .ok()
+        })
+        .any(|n| (n - t).abs() < 0.05)
 }
 
 /// The estimate for a cut list (`cutlist::cutlist`'s reply with its `hardware`): a line for
@@ -69,21 +81,32 @@ pub fn estimate(list: &Value, text: &str) -> Result<Value, String> {
     };
     for s in list["sheets"].as_array().into_iter().flatten() {
         let (material, t) = (s["material"].as_str().unwrap_or("?"), &s["thickness_mm"]);
-        let name = format!("{material} {}", t.as_f64().unwrap_or(0.0));
+        let t = t.as_f64().unwrap_or(0.0);
+        let thick = format!("{material} {t}");
+        // a material whose name gives its thickness already (`Back 5 mm`) is not named twice
+        let name = match names_thickness(material, t) {
+            true => material.to_string(),
+            false => thick.clone(),
+        };
         let qty = s["sheets"].as_f64().unwrap_or(0.0);
         line(
             name.clone(),
             qty,
             if qty == 1.0 { "sheet" } else { "sheets" },
-            exact(&name),
+            exact(&name).or(exact(&thick)),
             format!("{name} = ?"),
         );
     }
     // timber per running metre of its section: `Timber 48x98` (or `Timber 48 x 98`)
     for s in list["timber_metres"].as_array().into_iter().flatten() {
         let mm = |k: &str| s[k].as_f64().unwrap_or(0.0);
-        let name = format!("Timber {}x{}", mm("thickness_mm"), mm("width_mm"));
-        let spaced = format!("Timber {} x {}", mm("thickness_mm"), mm("width_mm"));
+        // the user's own timber under its material's name (`Spruce 15x15`)
+        let material = match s["material"].as_str() {
+            Some(m) if m != crate::material::TIMBER.0 => m,
+            _ => "Timber",
+        };
+        let name = format!("{material} {}x{}", mm("thickness_mm"), mm("width_mm"));
+        let spaced = format!("{material} {} x {}", mm("thickness_mm"), mm("width_mm"));
         let price = exact(&name).or(exact(&spaced));
         let qty = s["metres"].as_f64().unwrap_or(0.0);
         line(name.clone(), qty, "m", price, format!("{name} = ?"));

@@ -220,6 +220,31 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     let legend =
         "Grain runs along the length. Banded edges: L along the length, W along the width.";
     doc.text(M, doc.y, 9.0, false, GREY, legend);
+    // What the list does not lay out or cannot split heads it, so that it is not missed.
+    let mut warnings = Vec::new();
+    let oversize = list["oversize"].as_array().unwrap_or(&none);
+    if !oversize.is_empty() {
+        let big: Vec<&str> = oversize.iter().filter_map(|p| p["part"].as_str()).collect();
+        warnings.push(format!(
+            "Not laid out, too big for the sheet less its trim: {}. See the note under the sheets.",
+            big.join(", ")
+        ));
+    }
+    let hollow = list["hollow"].as_array().unwrap_or(&none);
+    if !hollow.is_empty() {
+        let names: Vec<&str> = hollow.iter().filter_map(|n| n.as_str()).collect();
+        warnings.push(format!(
+            "Hollow bodies, not in this list: {}. Draw each as separate parts.",
+            names.join(", ")
+        ));
+    }
+    for warning in warnings {
+        for line in wrap(&warning, 9.0, W - 2.0 * M) {
+            doc.y -= 12.0;
+            doc.room(12.0);
+            doc.text(M, doc.y, 9.0, true, INK, &line);
+        }
+    }
 
     // Four tiles: pieces, part sizes, board area, sheets.
     let (area, unit) = if imperial {
@@ -239,7 +264,13 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         shown(&list["sheet_mm"][0]),
         shown(&list["sheet_mm"][1])
     );
-    let sheets_label = format!("sheets {size}");
+    // a material with a sheet size of its own (Woodwork settings' `sheets`)
+    let mixed =
+        (sheets.iter()).any(|s| !s["size_mm"].is_null() && s["size_mm"] != list["sheet_mm"]);
+    let sheets_label = match mixed {
+        true => "sheets, sizes by material".to_string(),
+        false => format!("sheets {size}"),
+    };
     let tiles = [
         (shown(&list["boards"]), "pieces to cut"),
         (parts.len().to_string(), "part sizes"),
@@ -330,11 +361,22 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
                 format!("{} {units}", shown(&s["thickness"])),
                 format!("{area:.2}"),
                 format!("{} %", shown(&s["yield_pct"])),
-                shown(&s["sheets"]),
+                match mixed {
+                    true => format!(
+                        "{} ({} × {})",
+                        shown(&s["sheets"]),
+                        shown(&s["size_mm"][0]),
+                        shown(&s["size_mm"][1])
+                    ),
+                    false => shown(&s["sheets"]),
+                },
             ]
         })
         .collect();
-    let sheets_title = format!("SHEETS {size}");
+    let sheets_title = match mixed {
+        true => "SHEETS".to_string(),
+        false => format!("SHEETS {size}"),
+    };
     let stock_cols = [
         ("MATERIAL", M + 4.0, false, false),
         ("THICK", M + 250.0, true, false),
@@ -343,12 +385,15 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         (&sheets_title, W - M - 4.0, true, false),
     ];
     doc.table(&stock_cols, &stock, false);
+    let sized = match mixed {
+        true => format!("{size} mm sheets but where a material has its own"),
+        false => format!("{size} mm sheets"),
+    };
     let mut note = format!(
-        "Sheets are counted from the cutting layouts: {size} mm sheets, {} mm saw kerf between parts, {} mm trimmed off each edge. Yield is the share of the sheets that becomes parts.",
+        "Sheets are counted from the cutting layouts: {sized}, {} mm saw kerf between parts, {} mm trimmed off each edge. Yield is the share of the sheets that becomes parts.",
         shown(&list["kerf_mm"]),
         shown(&list["trim_mm"])
     );
-    let oversize = list["oversize"].as_array().unwrap_or(&none);
     if !oversize.is_empty() {
         let big: Vec<String> = (oversize.iter())
             .map(|p| {
