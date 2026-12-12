@@ -256,6 +256,43 @@ pub fn left_out<'a>(measure: &'a Value, files: &[&str]) -> Vec<&'a str> {
         .collect()
 }
 
+/// The bodies of the user's own (`left_out`'s) that are boards all the same, for the cut list to
+/// list with ours: a material of their own, not the app's `Default` (a box the user added, a
+/// stand-in for a table saw, keeps it and stays out, #334); at most 50 mm thick and at least twice
+/// as wide (a leg or a square batten is not a board); and solid, filling at least 80 % of their box
+/// (a drilled or rebated board does, a frame or a hollow drawer box made as one body does not).
+/// Their material's name goes into the list as it is, and their thickness is their box's.
+// ponytail: measured at their box, so a board of the user's standing at an angle stays out (it
+// is named in `left_out`), and its edges are not banded.
+pub fn their_boards<'a>(measure: &'a Value, left_out: &[&str]) -> Vec<&'a Value> {
+    let bodies = measure["bodies"].as_array().into_iter().flatten();
+    bodies
+        .filter(|b| b["name"].as_str().is_some_and(|n| left_out.contains(&n)))
+        .filter(|b| plain_board(b))
+        .collect()
+}
+
+fn plain_board(body: &Value) -> bool {
+    let material = body["material"].as_str().unwrap_or_default();
+    if material.is_empty() || material == "Default" {
+        return false;
+    }
+    let mut sides = [0.0; 3];
+    for (i, side) in sides.iter_mut().enumerate() {
+        match (
+            body["bbox"]["max"][i].as_f64(),
+            body["bbox"]["min"][i].as_f64(),
+        ) {
+            (Some(max), Some(min)) => *side = max - min,
+            _ => return false,
+        }
+    }
+    sides.sort_by(f64::total_cmp);
+    let [thick, wide, long] = sides;
+    let solid = (body["volume_mm3"].as_f64()).is_some_and(|v| v >= 0.8 * thick * wide * long);
+    thick > 0.0 && thick <= 50.0 && wide >= 2.0 * thick && solid
+}
+
 /// The hardware to buy, counted from what the plugin made: feature names in `timeline`
 /// (`document.inspect`'s reply) and bodies in `measure`, which is the cut list's own bodies
 /// (`our_bodies`' reply): a body the user added is not among them, so a feature named under it
@@ -949,7 +986,7 @@ pub fn cutlist(
         let mut axes = [0, 1, 2];
         axes.sort_by_key(|&i| tenths[i]);
         let (t, mut l, mut w) = (axes[0], axes[2], axes[1]);
-        let grained = crate::material::GRAINED.contains(&material.as_str());
+        let grained = crate::material::grained(&material);
         if grained && grain == Some(w) {
             (l, w) = (w, l);
         }
@@ -1021,7 +1058,7 @@ pub fn cutlist(
             true => (l - *we as i64 * band, w - *le as i64 * band),
             false => (*l, *w),
         };
-        let grain = crate::material::GRAINED.contains(&material.as_str());
+        let grain = crate::material::grained(material);
         let (row, one_m2) = (parts.len(), mm(*l) * mm(*w) / 1e6);
         for name in names {
             // A worktop, or solid timber (a base's frame): bought to length. A worktop in a sheet

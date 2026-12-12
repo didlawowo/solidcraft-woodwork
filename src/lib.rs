@@ -3039,6 +3039,16 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // The bodies the cut list leaves out are named, so that nothing disappears
             // without notice (#340): a body the user added is not one of ours.
             let left_out = cutlist::left_out(&measure, &files);
+            // The user's own bodies that are boards all the same (a material of their own, thin
+            // and solid) are listed with ours, and no longer left out.
+            let theirs = cutlist::their_boards(&measure, &left_out);
+            let left_out: Vec<&str> = (left_out.into_iter())
+                .filter(|name| !theirs.iter().any(|b| b["name"] == *name))
+                .collect();
+            let boards = cutlist::our_bodies(&measure, &files)
+                .into_iter()
+                .chain(theirs);
+            let boards = json!({"bodies": boards.collect::<Vec<_>>()});
             // ponytail: one more command per turned board, so a design with more than about
             // 250 boards standing at an angle runs into the 256-command limit.
             let mut local = std::collections::BTreeMap::new();
@@ -3089,7 +3099,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // the bodies the list leaves out, for the reply to name (#340)
             params["_left_out"] = json!(left_out);
             let params = &params;
-            let mut list = cutlist::cutlist(&ours, &local, imperial, params)?;
+            let mut list = cutlist::cutlist(&boards, &local, imperial, params)?;
             list["hardware"] = cutlist::hardware(&ours, &local, &design);
             // Doors that meet another cabinet's front when both are open (#140), also in the CSV.
             // Every body counts here, ours or not (#334): the front beside a cabinet is often the

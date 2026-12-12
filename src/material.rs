@@ -32,6 +32,25 @@ pub const SHEETS: [&str; 3] = ["Birch plywood", "MDF", "White melamine"];
 /// The materials of `BOARDS` with a grain: their parts must not be turned on the sheet.
 pub const GRAINED: [&str; 2] = ["Birch plywood", "Oak"];
 
+/// Whether a board's material has a grain: one of ours by `GRAINED`; a material of the user's own
+/// (`cutlist::their_boards`) has one unless its name says it is a fibreboard, a particleboard or
+/// a melamine, so its parts are not turned on the sheet.
+// ponytail: a material of the user's own is told by its name only.
+pub fn grained(material: &str) -> bool {
+    let known = BOARDS
+        .iter()
+        .chain([&GLASS, &TIMBER])
+        .any(|b| b.0 == material);
+    if known || material.is_empty() || material == "Default" {
+        return GRAINED.contains(&material);
+    }
+    let lower = material.to_lowercase();
+    let plain = [
+        "mdf", "hdf", "mélamin", "melamin", "agglo", "particle", "osb",
+    ];
+    !plain.iter().any(|word| lower.contains(word))
+}
+
 /// Our boards' opacity with Woodwork settings' See-through boards on: the fasteners and fittings
 /// inside show through.
 pub const SEE_THROUGH: f64 = 0.35;
