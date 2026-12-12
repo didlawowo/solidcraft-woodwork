@@ -100,7 +100,8 @@ encore identiques à l'anglais : seuls doivent rester ceux qui se disent pareil 
 | Butt / Mitre / Finger joints | Bout à bout / Onglet / Entures (queues droites) |
 | Edge banding | Chant / Placage de chant |
 | Cut list | Liste de débit |
-| Cutting diagrams / Layout | Plans de découpe / Calepinage |
+| Cutting diagrams / cutting layouts | Plans de découpe |
+| Layout (worktop: runs or island) | Disposition |
 | Saw kerf | Trait de scie |
 | Edge trim | Délignage |
 | Cut / Finished (sizes) | Cotes de coupe / Cotes finies |
