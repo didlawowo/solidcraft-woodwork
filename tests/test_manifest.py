@@ -132,7 +132,7 @@ def test_choices_have_titles(approval):
     assert sections == [f"settings-{s}" for s in ("general", "fronts", "doors", "drawers", "plinth", "joinery", "cutlist", "display")]
     assert manifest["runtime"]["ribbon_groups"] == [
         {"label": "Réglages Woodwork", "icon": "icons/settings.svg", "entries": sections}], manifest["runtime"]["ribbon_groups"]
-    # the French fork's menu names (fr/GLOSSAIRE.md)
+    # the French fork's menu names (plugin.json)
     titles = ["Réglages généraux", "Réglages des façades", "Réglages des portes", "Réglages des tiroirs",
               "Réglages du socle et de la fixation murale", "Réglages des assemblages",
               "Réglages de la liste de débit", "Réglages d'affichage"]
