@@ -1,0 +1,417 @@
+{
+  "id": "woodwork",
+  "name": "Woodwork",
+  "version": "0.8.0",
+  "description": "Cabinets and furniture in sheet goods: carcass generator and cut list.",
+  "capabilities": ["commands@0.2", "dialog@0.1", "storage@0.1"],
+  "updates": {"github": "didlawowo/solidcraft-woodwork"},
+  "runtime": {
+    "module": "woodwork.wasm",
+    "data_format": 1,
+    "entries": [
+      {
+        "name": "cabinet",
+        "effect": "edit",
+        "dialog_hook": true,
+        "slots": [{ "kind": "menu", "name": "Cabinet" }, { "kind": "ribbon", "name": "Cabinet" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/cabinet.svg", "x-solidcraft-field-order": "declared",
+          "required": ["mode", "shape", "corner", "boards", "units", "width", "return", "depth", "height", "thickness", "doors", "door_hinge", "corner_doors", "drawers", "drawer_height", "drawers_at", "sizing", "drawer_width", "drawer_depth", "dividers", "shelves", "shelf_pins", "shelf_support", "reveal", "handles", "door_handles", "handle_position", "fronts", "front_style", "wall_mount", "top", "bottom", "back", "labels", "plinth", "plinth_type", "material", "place", "line", "start_at", "offset", "faces", "width_from_line", "height_line", "depth_line", "match", "name", "rebuild_anyway"],
+          "properties": {
+            "mode": {"type": "string", "title": "Mode", "description": "Auto: a picked door, front, shelf, divider or drawer changes that cabinet; anything else makes a new one. The hint says which.", "default": "auto", "oneOf": [{"const": "auto", "title": "Auto"}, {"const": "new", "title": "New cabinet"}, {"const": "edit", "title": "Edit picked"}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#edit-a-cabinet"},
+            "shape": {"type": "string", "title": "Shape", "description": "A box, or a cabinet for a corner of the room.", "default": "box", "oneOf": [{"const": "box", "title": "Box"}, {"const": "L-shaped", "title": "Corner, L-shaped", "description": "Two fronts round the corner, folding doors."}, {"const": "diagonal", "title": "Corner, diagonal", "description": "One front across the corner, one door."}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#corner-cabinets"},
+            "corner": {"type": "string", "title": "Corner", "description": "Which corner of the room it fits in.", "default": "auto", "oneOf": [{"const": "auto", "title": "Auto", "description": "Right when placed right of a cabinet."}, {"const": "left", "title": "Left", "description": "The return runs along the left wall."}, {"const": "right", "title": "Right"}], "x-solidcraft-visible-when": {"all": [{"field": "mode", "in": ["auto", "new"]}, {"not": {"field": "shape", "eq": "box"}}]}},
+            "boards": {"type": "string", "title": "Bottom, top, shelves", "description": "How the L-shaped boards are cut.", "default": "one piece", "oneOf": [{"const": "one piece", "title": "One piece", "description": "A big corner may not fit on a sheet."}, {"const": "split", "title": "Split in two", "description": "Two dowelled rectangles each, to fit on a sheet."}], "x-solidcraft-visible-when": {"all": [{"field": "mode", "in": ["auto", "new"]}, {"field": "shape", "eq": "L-shaped"}]}},
+            "units": {"type": "string", "title": "Units", "description": "Inches fills the unchanged fields.", "default": "mm", "oneOf": [{"const": "mm", "title": "Millimetres"}, {"const": "in", "title": "Inches"}], "x-solidcraft-visible-when": {"field": "mode", "in": ["auto", "new"]}},
+            "width": {"type": "number", "title": "Width", "description": "Outside width; a corner cabinet's back wall length.", "default": 600, "minimum": 4, "maximum": 5000, "x-solidcraft-defaults": [{"when": {"all": [{"not": {"field": "shape", "eq": "box"}}, {"field": "units", "eq": "in"}]}, "value": 36}, {"when": {"field": "units", "eq": "in"}, "value": 24}, {"when": {"not": {"field": "shape", "eq": "box"}}, "value": 900}], "x-solidcraft-visible-when": {"any": [{"not": {"field": "shape", "eq": "box"}}, {"field": "sizing", "eq": "outside"}, {"field": "drawers", "eq": 0}, {"field": "match", "eq": "selected"}]}, "x-solidcraft-enabled-when": {"not": {"field": "width_from_line", "eq": true}}},
+            "return": {"type": "number", "title": "Return", "description": "Length along the side wall.", "default": 900, "minimum": 4, "maximum": 5000, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 36}], "x-solidcraft-visible-when": {"not": {"field": "shape", "eq": "box"}}},
+            "depth": {"type": "number", "title": "Depth", "description": "Outside depth, back included; a corner cabinet's both arms.", "default": 560, "minimum": 4, "maximum": 5000, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 22}], "x-solidcraft-visible-when": {"any": [{"not": {"field": "shape", "eq": "box"}}, {"field": "sizing", "eq": "outside"}, {"field": "drawers", "eq": 0}, {"field": "match", "eq": "selected"}]}, "x-solidcraft-enabled-when": {"not": {"field": "match", "eq": "selected"}}},
+            "height": {"type": "number", "title": "Height", "description": "Outside height, plinth included.", "default": 720, "minimum": 4, "maximum": 5000, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 28.5}], "x-solidcraft-enabled-when": {"not": {"field": "match", "eq": "selected"}}},
+            "thickness": {"type": "number", "title": "Panel thickness", "description": "Thickness of the boards; 18 mm is usual.", "default": 18, "minimum": 0.125, "maximum": 50, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 0.75}], "x-solidcraft-enabled-when": {"not": {"field": "match", "eq": "selected"}}, "x-solidcraft-visible-when": {"field": "mode", "in": ["auto", "new"]}},
+            "doors": {"type": "integer", "title": "Doors", "description": "0, 1, 2, or one per compartment.", "default": 0, "minimum": 0, "maximum": 11, "x-solidcraft-visible-when": {"field": "shape", "eq": "box"}},
+            "door_hinge": {"type": "string", "title": "First door hinged", "description": "The first door's hinge side; the rest alternate. With 3 or more overlay doors, the middle one's side.", "default": "left", "oneOf": [{"const": "left", "title": "Left"}, {"const": "right", "title": "Right"}], "x-solidcraft-visible-when": {"field": "doors", "in": [1, 3, 4, 5, 6, 7, 8, 9, 10, 11]}},
+            "corner_doors": {"type": "string", "title": "Doors", "description": "The corner's doors, with 35 mm hinge cup holes.", "default": "none", "oneOf": [{"const": "none", "title": "None"}, {"const": "hinged left", "title": "Hinged left", "description": "At the left end, facing the corner."}, {"const": "hinged right", "title": "Hinged right"}], "x-solidcraft-visible-when": {"not": {"field": "shape", "eq": "box"}}},
+            "drawers": {"type": "integer", "title": "Drawers", "description": "Alone they fill the front; with doors, above or below them.", "default": 0, "minimum": 0, "maximum": 8, "x-solidcraft-visible-when": {"field": "shape", "eq": "box"}},
+            "drawer_height": {"type": "number", "title": "Drawer front height", "description": "0 is Auto: 150 mm beside doors, else alike. Else at least 100 mm (4 in); drawers only: the top, the rest share.", "default": 0, "minimum": 0, "maximum": 1000, "x-solidcraft-visible-when": {"any": [{"field": "drawers", "in": [2, 3, 4, 5, 6, 7, 8]}, {"all": [{"field": "drawers", "eq": 1}, {"field": "doors", "in": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}]}]}},
+            "drawers_at": {"type": "string", "title": "Drawers at", "description": "Where the drawers go beside doors.", "default": "top", "oneOf": [{"const": "top", "title": "Top"}, {"const": "bottom", "title": "Bottom"}], "x-solidcraft-visible-when": {"all": [{"field": "drawers", "in": [1, 2, 3, 4, 5, 6, 7, 8]}, {"field": "doors", "in": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}]}},
+            "sizing": {"type": "string", "title": "Size by", "description": "Outside: Width and Depth are the cabinet's. Drawer inside: from the drawer boxes' inside size.", "default": "outside", "oneOf": [{"const": "outside", "title": "Outside"}, {"const": "drawer", "title": "Drawer inside", "description": "Such as 672 x 672 mm for a 16 x 16 Gridfinity grid."}], "x-solidcraft-visible-when": {"all": [{"field": "drawers", "in": [1, 2, 3, 4, 5, 6, 7, 8]}, {"any": [{"field": "mode", "in": ["auto", "edit"]}, {"field": "match", "eq": "no"}]}]}, "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#size-by-drawer-inside"},
+            "drawer_width": {"type": "number", "title": "Drawer inside width", "description": "Inside a drawer box, side to side; it replaces Width.", "default": 500, "minimum": 2, "maximum": 5000, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 20}], "x-solidcraft-visible-when": {"field": "sizing", "eq": "drawer"}},
+            "drawer_depth": {"type": "number", "title": "Drawer inside depth", "description": "Inside a drawer box, front to back; it replaces Depth.", "default": 450, "minimum": 2, "maximum": 5000, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 18}], "x-solidcraft-visible-when": {"field": "sizing", "eq": "drawer"}},
+            "dividers": {"type": "integer", "title": "Dividers", "description": "Upright boards splitting the inside into equal compartments.", "default": 0, "minimum": 0, "maximum": 10, "x-solidcraft-visible-when": {"all": [{"field": "shape", "eq": "box"}, {"field": "drawers", "eq": 0}]}},
+            "shelves": {"type": "integer", "title": "Shelves", "description": "Shelves, evenly spaced; in each compartment.", "default": 1, "minimum": 0, "maximum": 20, "x-solidcraft-visible-when": {"any": [{"not": {"field": "shape", "eq": "box"}}, {"field": "drawers", "eq": 0}, {"field": "doors", "in": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}]}},
+            "shelf_pins": {"type": "boolean", "title": "Shelf pin holes", "description": "Rows of 5 mm holes, 32 mm apart, for movable shelves. Off: fixed ones.", "default": false, "x-solidcraft-visible-when": {"any": [{"not": {"field": "shape", "eq": "box"}}, {"field": "drawers", "eq": 0}, {"field": "doors", "in": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}]}},
+            "shelf_support": {"type": "string", "title": "Shelf support", "description": "What the movable shelves rest on.", "default": "pins", "oneOf": [{"const": "pins", "title": "Pin holes"}, {"const": "strips", "title": "Pilaster strips", "description": "Metal strips let into the sides, with clips."}], "x-solidcraft-visible-when": {"field": "shelf_pins", "eq": true}},
+            "reveal": {"type": "number", "title": "Reveal (mm)", "description": "The gap around the fronts, 0.5 to 6 mm.", "default": 2, "minimum": 0.5, "maximum": 6, "x-solidcraft-visible-when": {"all": [{"field": "mode", "in": ["auto", "new"]}, {"any": [{"field": "doors", "in": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}, {"field": "drawers", "in": [1, 2, 3, 4, 5, 6, 7, 8]}, {"field": "corner_doors", "in": ["hinged left", "hinged right"]}]}]}},
+            "handles": {"type": "string", "title": "Drawer handles", "description": "Drawer handles: holes, a grip edge, a groove or a bottom tab.", "default": "none", "oneOf": [{"const": "none", "title": "None"}, {"const": "knob", "title": "Knob"}, {"const": "pull", "title": "Pull", "description": "Two holes 128 mm apart."}, {"const": "grip", "title": "Grip edge", "description": "No handle: a 45° bevel behind the top."}, {"const": "groove", "title": "Finger groove", "description": "No handle: a groove along the top edge."}, {"const": "tab", "title": "Bottom tab", "description": "Drawers only: the bottom sticks out past the front as a tab; fronts inset."}], "x-solidcraft-visible-when": {"all": [{"field": "mode", "in": ["auto", "edit"]}, {"field": "drawers", "in": [1, 2, 3, 4, 5, 6, 7, 8]}]}},
+            "door_handles": {"type": "string", "title": "Door handles", "description": "Door handles: holes, a grip edge or a groove.", "default": "none", "oneOf": [{"const": "none", "title": "None"}, {"const": "knob", "title": "Knob"}, {"const": "pull", "title": "Pull", "description": "Two holes 128 mm apart."}, {"const": "grip", "title": "Grip edge", "description": "No handle: a 45° bevel."}, {"const": "groove", "title": "Finger groove", "description": "No handle: a groove along an edge."}], "x-solidcraft-visible-when": {"all": [{"field": "mode", "in": ["auto", "edit"]}, {"any": [{"field": "doors", "in": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}, {"field": "corner_doors", "in": ["hinged left", "hinged right"]}]}]}},
+            "handle_position": {"type": "string", "title": "Handle position", "description": "Where on a door the handle goes; a grip edge or groove uses the top or bottom.", "default": "auto", "oneOf": [{"const": "auto", "title": "Auto"}, {"const": "top", "title": "Top"}, {"const": "middle", "title": "Middle"}, {"const": "bottom", "title": "Bottom"}], "x-solidcraft-visible-when": {"all": [{"field": "mode", "in": ["auto", "edit"]}, {"any": [{"field": "handles", "in": ["knob", "pull", "grip", "groove"]}, {"field": "door_handles", "in": ["knob", "pull", "grip", "groove"]}]}]}},
+            "fronts": {"type": "string", "title": "Fronts", "description": "Overlay: in front. Inset: in the opening.", "default": "overlay", "oneOf": [{"const": "overlay", "title": "Overlay"}, {"const": "inset", "title": "Inset"}], "x-solidcraft-visible-when": {"field": "mode", "in": ["auto", "edit"]}, "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#fronts-overlay-or-inset"},
+            "front_style": {"type": "string", "title": "Front style", "description": "Plain fronts, or grooves cut into them (Woodwork settings).", "default": "flat", "oneOf": [{"const": "flat", "title": "Flat"}, {"const": "vertical", "title": "Vertical grooves"}, {"const": "horizontal", "title": "Horizontal grooves"}, {"const": "shaker", "title": "Shaker", "description": "A frame round a thinner panel."}, {"const": "glass", "title": "Glass", "description": "Shaker with a 4 mm glass pane."}], "x-solidcraft-visible-when": {"all": [{"field": "mode", "in": ["auto", "edit"]}, {"any": [{"field": "doors", "in": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}, {"field": "drawers", "in": [1, 2, 3, 4, 5, 6, 7, 8]}, {"field": "corner_doors", "in": ["hinged left", "hinged right"]}]}]}},
+            "wall_mount": {"type": "string", "title": "Wall mount", "description": "How it hangs; a cleat or rail needs a back in a groove or none.", "default": "none", "oneOf": [{"const": "none", "title": "None"}, {"const": "cleat", "title": "French cleat", "description": "A 45° cleat that hooks over one on the wall."}, {"const": "rail", "title": "Hanging rail", "description": "A plain 90 mm board to screw through into the wall."}, {"const": "steel", "title": "Steel rail", "description": "A bought rail and hangers, in the hardware."}]},
+            "top": {"type": "string", "title": "Top", "description": "A full top board, or rails to go under a worktop.", "default": "auto", "oneOf": [{"const": "auto", "title": "Auto", "description": "Top rails on a floor cabinet, a full top with a wall mount."}, {"const": "full", "title": "Full"}, {"const": "rails", "title": "Top rails", "description": "Front and back rails instead of a full top, under a worktop."}], "x-solidcraft-visible-when": {"field": "shape", "eq": "box"}},
+            "bottom": {"type": "string", "title": "Bottom", "description": "A full bottom board, or rails.", "default": "full", "oneOf": [{"const": "full", "title": "Full"}, {"const": "rails", "title": "Bottom rails", "description": "Front and back rails instead of a bottom board, with drawers only."}], "x-solidcraft-visible-when": {"all": [{"field": "shape", "eq": "box"}, {"field": "drawers", "in": [1, 2, 3, 4, 5, 6, 7, 8]}, {"field": "doors", "eq": 0}]}},
+            "back": {"type": "string", "title": "Back", "description": "The back: a thin board, or rails.", "default": "groove", "oneOf": [{"const": "groove", "title": "In a groove"}, {"const": "rabbet", "title": "In a rabbet"}, {"const": "overlay", "title": "Overlaid"}, {"const": "rails", "title": "Back rails", "description": "No back board: two 100 mm rails, top and bottom, screwed to the wall."}, {"const": "none", "title": "None"}], "x-solidcraft-visible-when": {"field": "mode", "in": ["auto", "edit"]}},
+            "labels": {"type": "string", "title": "Labels", "description": "Each board's name written on it.", "default": "no", "oneOf": [{"const": "yes", "title": "Yes"}, {"const": "no", "title": "No"}], "x-solidcraft-visible-when": {"field": "mode", "in": ["auto", "edit"]}},
+            "plinth": {"type": "string", "title": "Plinth / toe kick", "description": "Yes: the plinth from Woodwork settings. No: none, for a wall unit.", "default": "yes", "oneOf": [{"const": "yes", "title": "Yes"}, {"const": "no", "title": "No"}], "x-solidcraft-enabled-when": {"not": {"field": "match", "eq": "selected"}}, "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#plinth--toe-kick"},
+            "plinth_type": {"type": "string", "title": "Plinth / toe kick type", "description": "What fills the plinth height.", "default": "board", "oneOf": [{"const": "board", "title": "Board"}, {"const": "notch", "title": "Notched sides"}, {"const": "legs", "title": "Legs"}, {"const": "casters", "title": "Casters"}], "x-solidcraft-visible-when": {"all": [{"field": "mode", "in": ["auto", "edit"]}, {"field": "plinth", "eq": "yes"}]}},
+            "material": {"type": "string", "title": "Material", "description": "Change single parts with Material.", "default": "Birch plywood", "oneOf": [{"const": "Birch plywood"}, {"const": "MDF"}, {"const": "White melamine"}, {"const": "Oak"}, {"const": "none", "title": "None"}], "x-solidcraft-visible-when": {"field": "mode", "in": ["auto", "new"]}},
+            "selection": {"type": "array", "title": "Selected cabinet", "description": "New: the cabinet to match or stand against. Edit: a board of it to change.", "maxItems": 1},
+            "place": {"type": "string", "title": "Place", "description": "At the origin, against the selected cabinet, or along a line. Edit: Auto keeps it.", "default": "auto", "oneOf": [{"const": "auto", "title": "Auto", "description": "Against the selected side or top, else at the origin."}, {"const": "origin", "title": "At the origin"}, {"const": "right", "title": "Right of selected", "description": "Backs flush; turned to continue a corner's return."}, {"const": "left", "title": "Left of selected"}, {"const": "above", "title": "Above selected"}, {"const": "line", "title": "Along a line", "description": "Its back on a picked sketch line, edge or wall face."}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#building-a-run-place-and-match-selected"},
+            "line": {"type": "array", "title": "Line", "description": "A sketch line, a model edge, or a wall face (its bottom edge).", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["sketch_curve", "edge", "face"]}, "x-solidcraft-visible-when": {"field": "place", "eq": "line"}},
+            "start_at": {"type": "string", "title": "Start at", "description": "Which end of the line, seen from the front, the cabinet starts at.", "default": "left", "oneOf": [{"const": "left", "title": "Left end"}, {"const": "right", "title": "Right end"}, {"const": "middle", "title": "Middle"}], "x-solidcraft-visible-when": {"field": "place", "eq": "line"}},
+            "offset": {"type": "number", "title": "Offset", "description": "From that end to the cabinet's side; at the middle, how far right.", "default": 0, "minimum": -5000, "maximum": 5000, "x-solidcraft-visible-when": {"field": "place", "eq": "line"}},
+            "faces": {"type": "string", "title": "Faces", "description": "Away from the wall, or into the room for a sketch line; Flip turns it round.", "default": "away", "oneOf": [{"const": "away", "title": "Away from the wall"}, {"const": "flip", "title": "Flip"}], "x-solidcraft-visible-when": {"field": "place", "eq": "line"}},
+            "width_from_line": {"type": "boolean", "title": "Width from line", "description": "As wide as the line, less the offset; follows its length.", "default": false, "x-solidcraft-visible-when": {"field": "place", "eq": "line"}},
+            "height_line": {"type": "array", "title": "Height from line", "description": "Optional: as tall as this line or edge (up to a window); follows its length.", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["sketch_curve", "edge"]}, "x-solidcraft-visible-when": {"field": "place", "eq": "line"}},
+            "depth_line": {"type": "array", "title": "Depth from line", "description": "Optional: as deep as this line or edge; follows its length.", "maxItems": 1, "x-solidcraft-selection": {"version": 1, "accept": ["sketch_curve", "edge"]}, "x-solidcraft-visible-when": {"field": "place", "eq": "line"}},
+            "match": {"type": "string", "title": "Match selected", "description": "Take height, depth, thickness and plinth from the selected cabinet.", "default": "no", "oneOf": [{"const": "no", "title": "No"}, {"const": "selected", "title": "Selected cabinet"}], "x-solidcraft-visible-when": {"field": "mode", "in": ["auto", "new"]}},
+            "name": {"type": "string", "title": "Name", "description": "A taken name gets the next free number.", "default": "Cabinet", "minLength": 1, "maxLength": 40, "x-solidcraft-defaults": [{"when": {"not": {"field": "shape", "eq": "box"}}, "value": "Corner"}], "x-solidcraft-visible-when": {"field": "mode", "in": ["auto", "new"]}},
+            "rebuild_anyway": {"type": "boolean", "title": "Rebuild anyway", "description": "Build again even if that loses what you added to the cabinet; without it, the run stops and lists it.", "default": false, "x-solidcraft-visible-when": {"field": "mode", "in": ["auto", "edit"]}}
+          }
+        }
+      },
+      {
+        "name": "drawers",
+        "effect": "edit", "dialog_hook": true,
+        "slots": [{ "kind": "menu", "name": "Drawers" }, { "kind": "ribbon", "name": "Drawers" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/drawers.svg", "x-solidcraft-field-order": "declared",
+          "required": ["action", "front", "kind"],
+          "properties": {
+            "selection": {"type": "array", "title": "Drawer", "description": "A drawer, or a cabinet.", "maxItems": 1},
+            "action": {"type": "string", "title": "Action", "description": "On the picked drawer.", "default": "top", "oneOf": [{"const": "change", "title": "Change"}, {"const": "above", "title": "Add above"}, {"const": "below", "title": "Add below"}, {"const": "remove", "title": "Remove"}, {"const": "top", "title": "Add on top"}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#drawers"},
+            "front": {"type": "number", "title": "Front height", "description": "Cabinet units.", "default": 140, "minimum": 0.5, "maximum": 1000, "x-solidcraft-visible-when": {"not": {"field": "action", "eq": "remove"}}},
+            "kind": {"type": "string", "title": "Kind", "description": "Of the new or changed drawer.", "default": "box", "oneOf": [{"const": "box", "title": "Box"}, {"const": "sled", "title": "Sled"}], "x-solidcraft-visible-when": {"not": {"field": "action", "eq": "remove"}}}
+          }
+        }
+      },
+      {
+        "name": "material",
+        "effect": "edit",
+        "slots": [{ "kind": "menu", "name": "Material" }, { "kind": "ribbon", "name": "Material" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/material.svg", "x-solidcraft-field-order": "declared",
+          "required": ["material", "scope"],
+          "properties": {
+            "selection": { "type": "array", "title": "Selected", "description": "One board, or the parts to change." },
+            "material": { "type": "string", "title": "Material", "description": "What the boards are made of; the cut list groups by it.", "default": "Birch plywood", "oneOf": [{"const": "Birch plywood"}, {"const": "MDF"}, {"const": "White melamine"}, {"const": "Oak"}] },
+            "scope": { "type": "string", "title": "Apply to", "description": "What gets the material.", "default": "cabinet", "oneOf": [{"const": "cabinet", "title": "All of it", "description": "A cabinet, worktop or base."}, {"const": "parts", "title": "Selected parts"}] }
+          }
+        }
+      },
+      {
+        "name": "panel",
+        "effect": "edit",
+        "slots": [{ "kind": "menu", "name": "Panel" }, { "kind": "ribbon", "name": "Panel" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/panel.svg", "x-solidcraft-field-order": "declared",
+          "required": ["kind", "width", "side", "units", "thickness"],
+          "properties": {
+            "selection": { "type": "array", "title": "Selected cabinet", "description": "The side of the box cabinet that gets the panel.", "maxItems": 1 },
+            "kind": { "type": "string", "title": "Kind", "description": "A finishing board on the cabinet's end.", "default": "end", "oneOf": [{"const": "end", "title": "End panel", "description": "Over the side, floor to top, back to the fronts."}, {"const": "filler", "title": "Filler", "description": "A strip beside the fronts closing a gap to a wall."}] },
+            "width": { "type": "number", "title": "Filler width", "description": "How far the filler reaches out, its thickness included.", "default": 50, "minimum": 0.4, "maximum": 1000, "x-solidcraft-visible-when": {"field": "kind", "eq": "filler"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 2}] },
+            "side": { "type": "string", "title": "Side", "description": "Which end, seen from the front.", "default": "auto", "oneOf": [{"const": "auto", "title": "Auto"}, {"const": "left", "title": "Left"}, {"const": "right", "title": "Right"}] },
+            "units": { "type": "string", "title": "Units", "description": "Inches fills the unchanged fields.", "default": "mm", "oneOf": [{"const": "mm", "title": "Millimetres"}, {"const": "in", "title": "Inches"}] },
+            "thickness": { "type": "number", "title": "Thickness", "description": "0 follows the cabinet's board thickness.", "default": 0, "minimum": 0, "maximum": 50 }
+          }
+        }
+      },
+      {
+        "name": "base",
+        "effect": "edit", "job": true, "dialog_hook": true,
+        "slots": [{ "kind": "menu", "name": "Base" }, { "kind": "ribbon", "name": "Base" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/base.svg", "x-solidcraft-field-order": "declared",
+          "required": ["under", "caster_height", "keep_height", "setback", "setback_left", "setback_right", "kick", "kick_thickness", "frame_material", "timber_thickness", "timber_width", "frame_height", "thickness", "material", "stiffener_spacing", "name"],
+          "properties": {
+            "selection": { "type": "array", "title": "Selected cabinets", "description": "A board of each cabinet on it; none: those under this base." },
+            "under": { "type": "string", "title": "Under the frame", "description": "What the frame stands on.", "default": "casters", "oneOf": [{"const": "casters", "title": "Casters"}, {"const": "feet", "title": "Feet", "description": "Adjustable feet in the casters' places."}, {"const": "none", "title": "None", "description": "A riser: the frame stands on the floor."}] },
+            "caster_height": { "type": "number", "title": "Caster or foot height (mm)", "description": "From the floor to the frame's underside.", "default": 100, "minimum": 50, "maximum": 300, "x-solidcraft-visible-when": {"field": "under", "in": ["casters", "feet"]} },
+            "keep_height": { "type": "string", "title": "Keep overall height", "description": "Yes lowers each cabinet by the lift, keeping its top.", "default": "yes", "x-solidcraft-defaults": [{"when": {"field": "under", "eq": "casters"}, "value": "no"}], "oneOf": [{"const": "yes", "title": "Yes"}, {"const": "no", "title": "No"}] },
+            "setback": { "type": "number", "title": "Front set-back (mm)", "description": "Toe recess behind the fronts, 50 to 75 mm; 0 is flush.", "default": 0, "minimum": 0, "maximum": 300 },
+            "setback_left": { "type": "number", "title": "Left end set-back (mm)", "description": "How far the frame stands back from the run's left end. 0 at a wall.", "default": 0, "minimum": 0, "maximum": 300 },
+            "setback_right": { "type": "number", "title": "Right end set-back (mm)", "description": "The same at the right end.", "default": 0, "minimum": 0, "maximum": 300 },
+            "kick": { "type": "string", "title": "Kick board", "description": "A thin toe-kick board, in the fronts' material.", "default": "no", "oneOf": [{"const": "no", "title": "No"}, {"const": "yes", "title": "Yes"}] },
+            "kick_thickness": { "type": "number", "title": "Kick board thickness (mm)", "description": "6 mm is usual for a face plate.", "default": 6, "minimum": 3, "maximum": 25, "x-solidcraft-visible-when": {"field": "kick", "eq": "yes"} },
+            "frame_material": { "type": "string", "title": "Frame of", "description": "Sheet-goods boards on edge, or solid timber in a common section.", "default": "board", "oneOf": [{"const": "board", "title": "Boards"}, {"const": "timber", "title": "Timber", "description": "Bought by length; the cut list gives metres."}] },
+            "timber_thickness": { "type": "number", "title": "Timber thickness (mm)", "description": "Across the frame, 48 for a 48 x 98; a US 2x4 is 38 x 89.", "default": 48, "minimum": 20, "maximum": 150, "x-solidcraft-visible-when": {"field": "frame_material", "eq": "timber"} },
+            "timber_width": { "type": "number", "title": "Timber width (mm)", "description": "The frame's height, the timber on edge: 98 for a 48 x 98.", "default": 98, "minimum": 30, "maximum": 300, "x-solidcraft-visible-when": {"field": "frame_material", "eq": "timber"} },
+            "frame_height": { "type": "number", "title": "Frame height (mm)", "description": "How tall the frame's boards stand on edge.", "default": 70, "minimum": 30, "maximum": 300, "x-solidcraft-visible-when": {"field": "frame_material", "eq": "board"} },
+            "thickness": { "type": "number", "title": "Board thickness (mm)", "description": "The frame's boards; 18 mm is usual.", "default": 18, "minimum": 15, "maximum": 50, "x-solidcraft-visible-when": {"field": "frame_material", "eq": "board"} },
+            "material": { "type": "string", "title": "Material", "description": "The frame's boards.", "default": "Birch plywood", "oneOf": [{"const": "Birch plywood"}, {"const": "MDF"}, {"const": "White melamine"}, {"const": "Oak"}], "x-solidcraft-visible-when": {"field": "frame_material", "eq": "board"} },
+            "stiffener_spacing": { "type": "number", "title": "Stiffener spacing (mm)", "description": "Most between boards across the frame; 600 is usual.", "default": 600, "minimum": 300, "maximum": 2000 },
+            "name": { "type": "string", "title": "Name", "description": "Run again with this name to make it again, after a cabinet changed.", "default": "Base", "minLength": 1, "maxLength": 40 }
+          }
+        }
+      },
+      {
+        "name": "bolts",
+        "effect": "edit",
+        "slots": [{ "kind": "menu", "name": "Connector bolts" }, { "kind": "ribbon", "name": "Connector bolts" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/bolts.svg", "x-solidcraft-field-order": "declared",
+          "required": [],
+          "properties": {
+            "selection": { "type": "array", "title": "Selected cabinets", "description": "A board of each cabinet: M6 bolts through touching sides." }
+          }
+        }
+      },
+      {
+        "name": "worktop",
+        "effect": "edit", "dialog_hook": true,
+        "slots": [{ "kind": "menu", "name": "Worktop" }, { "kind": "ribbon", "name": "Worktop" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/worktop.svg", "x-solidcraft-field-order": "declared",
+          "required": ["units", "layout", "joint", "construction", "box_height", "compartments", "compartments_y", "openings", "opening_margin", "front_overhang", "back_overhang", "left_overhang", "right_overhang", "dog_holes", "dog_d", "dog_spacing", "zone_x", "zone_y", "zone_length", "zone_width", "cutout", "cutout_length", "cutout_width", "cutout_x", "cutout_y", "rebate_width", "rebate_depth", "tool", "tool_width", "tool_depth", "tool_height", "tool_x", "tool_y", "tool_clearance", "bolt_x", "bolt_y", "wing", "wing_length", "wing_support", "material", "thickness", "stock_depth", "stock_length", "name"],
+          "properties": {
+            "selection": { "type": "array", "title": "Selected cabinets", "description": "A board of each cabinet under it, or a worktop to redo." },
+            "units": { "type": "string", "title": "Units", "description": "Inches fills the unchanged fields.", "default": "mm", "oneOf": [{"const": "mm", "title": "Millimetres"}, {"const": "in", "title": "Inches"}] },
+            "layout": { "type": "string", "title": "Layout", "description": "Runs along walls, or one top over a free-standing group.", "default": "runs", "oneOf": [{"const": "runs", "title": "Kitchen runs"}, {"const": "island", "title": "Island or bench", "description": "One rectangle over all, at the highest top."}] },
+            "joint": { "type": "string", "title": "Corner joint", "description": "How two pieces meet at a corner.", "default": "butt", "x-solidcraft-visible-when": {"all": [{"field": "layout", "eq": "runs"}, {"field": "construction", "eq": "solid"}]}, "oneOf": [{"const": "butt", "title": "Butt", "description": "The longer piece runs through."}, {"const": "mitre", "title": "Mitre", "description": "Cut on the corner's diagonal."}] },
+            "construction": {"type": "string", "title": "Construction", "description": "Or skins over ribs.", "default": "solid", "oneOf": [{"const": "solid", "title": "Solid"}, {"const": "torsion", "title": "Torsion box"}]},
+            "box_height": {"type": "number", "title": "Box height", "description": "Skins included.", "default": 120, "minimum": 1, "maximum": 1000, "x-solidcraft-visible-when": {"field": "construction", "eq": "torsion"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 4.75}]},
+            "compartments": {"type": "integer", "title": "Compartments along", "description": "Cells along.", "default": 6, "minimum": 1, "maximum": 40, "x-solidcraft-visible-when": {"field": "construction", "eq": "torsion"}},
+            "compartments_y": {"type": "integer", "title": "Compartments across", "description": "Cells front to back.", "default": 3, "minimum": 1, "maximum": 40, "x-solidcraft-visible-when": {"field": "construction", "eq": "torsion"}},
+            "openings": {"type": "string", "title": "Openings", "description": "Slots through.", "default": "none", "x-solidcraft-visible-when": {"field": "construction", "eq": "torsion"}, "oneOf": [{"const": "none", "title": "None"}, {"const": "front", "title": "Front"}, {"const": "back", "title": "Back"}, {"const": "sides", "title": "Sides"}, {"const": "both", "title": "Front and back"}, {"const": "fs", "title": "Front and sides"}, {"const": "bs", "title": "Back and sides"}, {"const": "all", "title": "All round"}]},
+            "opening_margin": {"type": "number", "title": "Opening margin", "description": "Gap from each slot to the ribs either side and to the skins above and below: the slot is the cell less this all round.", "default": 20, "minimum": 0, "maximum": 200, "x-solidcraft-visible-when": {"field": "construction", "eq": "torsion"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 0.75}]},
+            "front_overhang": { "type": "number", "title": "Front overhang", "description": "Past the deepest front; doors stand 20 mm proud.", "default": 40, "minimum": 0, "maximum": 1000, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 1.5}] },
+            "back_overhang": { "type": "number", "title": "Back overhang", "description": "Past the back, for a free-standing bench.", "default": 0, "minimum": 0, "maximum": 1000 },
+            "left_overhang": { "type": "number", "title": "Left end overhang", "description": "Past the run's free left end.", "default": 0, "minimum": 0, "maximum": 2000, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 0}] },
+            "right_overhang": { "type": "number", "title": "Right end overhang", "description": "Past the run's free right end.", "default": 0, "minimum": 0, "maximum": 2000, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 0}] },
+            "dog_holes": { "type": "string", "title": "Dog holes", "description": "For bench dogs.", "default": "none", "oneOf": [{"const": "none", "title": "None"}, {"const": "all", "title": "All over", "description": "Over the piece, 60 mm from its edges."}, {"const": "zone", "title": "In a zone"}] },
+            "dog_d": {"type": "number", "title": "Dog hole diameter", "description": "Bench dogs' size.", "default": 20, "minimum": 0.2, "maximum": 100, "x-solidcraft-visible-when": {"field": "dog_holes", "in": ["all", "zone"]}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 0.75}]},
+            "dog_spacing": {"type": "number", "title": "Dog hole spacing", "description": "Centre to centre.", "default": 96, "minimum": 3, "maximum": 1000, "x-solidcraft-visible-when": {"field": "dog_holes", "in": ["all", "zone"]}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 3.75}]},
+            "zone_x": { "type": "number", "title": "Zone from left", "description": "From the left end to the zone.", "default": 100, "minimum": 0, "maximum": 10000, "x-solidcraft-visible-when": {"field": "dog_holes", "eq": "zone"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 4}] },
+            "zone_y": { "type": "number", "title": "Zone from front", "description": "From the front edge to the zone.", "default": 100, "minimum": 0, "maximum": 10000, "x-solidcraft-visible-when": {"field": "dog_holes", "eq": "zone"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 4}] },
+            "zone_length": { "type": "number", "title": "Zone length", "description": "Along the piece.", "default": 800, "minimum": 0.4, "maximum": 10000, "x-solidcraft-visible-when": {"field": "dog_holes", "eq": "zone"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 32}] },
+            "zone_width": { "type": "number", "title": "Zone width", "description": "Front to back.", "default": 400, "minimum": 0.4, "maximum": 10000, "x-solidcraft-visible-when": {"field": "dog_holes", "eq": "zone"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 16}] },
+            "cutout": { "type": "string", "title": "Cut-out", "description": "For a sink, hob or router plate.", "default": "none", "oneOf": [{"const": "none", "title": "None"}, {"const": "plain", "title": "Plain"}, {"const": "rebated", "title": "Rebated", "description": "With a ledge at the top so a plate sits flush."}] },
+            "cutout_length": { "type": "number", "title": "Opening length", "description": "Along the piece.", "default": 500, "minimum": 0.4, "maximum": 5000, "x-solidcraft-visible-when": {"field": "cutout", "in": ["plain", "rebated"]}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 20}] },
+            "cutout_width": { "type": "number", "title": "Opening width", "description": "Front to back.", "default": 400, "minimum": 0.4, "maximum": 5000, "x-solidcraft-visible-when": {"field": "cutout", "in": ["plain", "rebated"]}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 16}] },
+            "cutout_x": { "type": "number", "title": "Opening from left", "description": "From the left end to the hole's middle.", "default": 600, "minimum": 0, "maximum": 10000, "x-solidcraft-visible-when": {"field": "cutout", "in": ["plain", "rebated"]}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 24}] },
+            "cutout_y": { "type": "number", "title": "Opening from front", "description": "From the front edge to the hole's middle.", "default": 300, "minimum": 0, "maximum": 10000, "x-solidcraft-visible-when": {"field": "cutout", "in": ["plain", "rebated"]}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 12}] },
+            "rebate_width": { "type": "number", "title": "Ledge width", "description": "How far the ledge reaches out from the hole.", "default": 10, "minimum": 0.04, "maximum": 200, "x-solidcraft-visible-when": {"field": "cutout", "eq": "rebated"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 0.375}] },
+            "rebate_depth": { "type": "number", "title": "Ledge depth", "description": "The plate's thickness.", "default": 10, "minimum": 0.04, "maximum": 100, "x-solidcraft-visible-when": {"field": "cutout", "eq": "rebated"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 0.375}] },
+            "tool": { "type": "string", "title": "Tool", "description": "A benchtop tool on a shelf below an opening, its table flush.", "default": "none", "oneOf": [{"const": "none", "title": "None"}, {"const": "benchtop", "title": "Benchtop tool, flush", "description": "An opening, and a shelf on battens below."}] },
+            "tool_width": { "type": "number", "title": "Tool width", "description": "Along the piece, where it passes the top.", "default": 640, "minimum": 0.4, "maximum": 3000, "x-solidcraft-visible-when": {"field": "tool", "eq": "benchtop"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 25}] },
+            "tool_depth": { "type": "number", "title": "Tool depth", "description": "Front to back, there.", "default": 540, "minimum": 0.4, "maximum": 3000, "x-solidcraft-visible-when": {"field": "tool", "eq": "benchtop"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 21}] },
+            "tool_height": { "type": "number", "title": "Tool height", "description": "From the tool's foot to its table.", "default": 300, "minimum": 0.4, "maximum": 2000, "x-solidcraft-visible-when": {"field": "tool", "eq": "benchtop"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 12}] },
+            "tool_x": { "type": "number", "title": "Tool from left", "description": "From the left end to the tool's middle.", "default": 600, "minimum": 0, "maximum": 10000, "x-solidcraft-visible-when": {"field": "tool", "eq": "benchtop"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 24}] },
+            "tool_y": { "type": "number", "title": "Tool from front", "description": "From the front edge to the tool's middle.", "default": 300, "minimum": 0, "maximum": 10000, "x-solidcraft-visible-when": {"field": "tool", "eq": "benchtop"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 12}] },
+            "tool_clearance": { "type": "number", "title": "Tool clearance", "description": "The gap round the tool.", "default": 3, "minimum": 0, "maximum": 50, "x-solidcraft-visible-when": {"field": "tool", "eq": "benchtop"}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 0.125}] },
+            "bolt_x": {"type": "number", "title": "Bolt spacing across", "description": "8 mm holes in the tool's shelf, across; 0 for none.", "default": 0, "minimum": 0, "maximum": 2000, "x-solidcraft-visible-when": {"field": "tool", "eq": "benchtop"}},
+            "bolt_y": {"type": "number", "title": "Bolt spacing front to back", "description": "Front to back; 0 for none.", "default": 0, "minimum": 0, "maximum": 2000, "x-solidcraft-visible-when": {"field": "tool", "eq": "benchtop"}},
+            "wing": {"type": "string", "title": "Side wing", "description": "Carried past an end, for long stock.", "default": "none", "x-solidcraft-visible-when": {"field": "construction", "eq": "solid"}, "oneOf": [{"const": "none", "title": "None"}, {"const": "left", "title": "Left end"}, {"const": "right", "title": "Right end"}]},
+            "wing_length": {"type": "number", "title": "Wing length", "description": "How far the wing reaches past the end.", "default": 600, "minimum": 4, "maximum": 3000, "x-solidcraft-visible-when": {"field": "wing", "in": ["left", "right"]}, "x-solidcraft-defaults": [{"when": {"field": "units", "eq": "in"}, "value": 24}]},
+            "wing_support": {"type": "string", "title": "Wing support", "description": "Legs, or hinges to fold it down.", "default": "legs", "oneOf": [{"const": "legs", "title": "Two legs"}, {"const": "fold", "title": "Fold-down", "description": "On hinges; brackets not drawn."}], "x-solidcraft-visible-when": {"field": "wing", "in": ["left", "right"]}},
+            "material": {"type": "string", "title": "Material", "description": "Sheet for a torsion box.", "default": "Oak", "x-solidcraft-defaults": [{"when": {"field": "construction", "eq": "torsion"}, "value": "Birch plywood"}], "oneOf": [{"const": "Birch plywood"}, {"const": "MDF"}, {"const": "White melamine"}, {"const": "Oak"}, {"const": "none", "title": "None"}]},
+            "thickness": {"type": "number", "title": "Thickness", "description": "38 mm is usual.", "default": 38, "minimum": 0.125, "maximum": 200, "x-solidcraft-visible-when": {"field": "construction", "eq": "solid"}},
+            "stock_depth": {"type": "number", "title": "Stock depth", "description": "Stock you buy.", "default": 610, "minimum": 3.93, "maximum": 3000, "x-solidcraft-visible-when": {"all": [{"field": "material", "eq": "Oak"}, {"field": "construction", "eq": "solid"}]}},
+            "stock_length": {"type": "number", "title": "Stock length", "description": "Stock you buy.", "default": 3000, "minimum": 11.81, "maximum": 10000, "x-solidcraft-visible-when": {"all": [{"field": "material", "eq": "Oak"}, {"field": "construction", "eq": "solid"}]}},
+            "name": { "type": "string", "title": "Name", "description": "Running again with it replaces that worktop.", "default": "Worktop", "minLength": 1, "maxLength": 40 }
+          }
+        }
+      },
+      {
+        "name": "cutlist",
+        "effect": "edit",
+        "slots": [{ "kind": "menu", "name": "Cut list" }, { "kind": "ribbon", "name": "Cut list" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/cutlist.svg",
+          "required": ["format", "diagrams"],
+          "properties": {
+            "format": { "type": "string", "title": "Format", "description": "What Save as writes.", "oneOf": [{"const": "pdf", "title": "PDF"}, {"const": "csv", "title": "CSV"}, {"const": "labels", "title": "Labels (PDF)", "description": "24 stickers on A4."}, {"const": "dxf", "title": "DXF", "description": "A drawing per sheet for a CNC."}], "default": "pdf", "x-solidcraft-visible-when": {"not": {"field": "file", "eq": ""}} },
+            "diagrams": { "type": "string", "title": "Cutting diagrams", "description": "A drawing of each sheet in the PDF.", "oneOf": [{"const": "yes", "title": "Yes"}, {"const": "no", "title": "No"}], "default": "yes", "x-solidcraft-visible-when": {"field": "format", "eq": "pdf"} },
+            "file": { "type": "string", "title": "Save as", "description": "Saved in the folder approved at install.", "default": "", "maxLength": 80 }
+          }
+        }
+      },
+      {
+        "name": "drawing",
+        "effect": "edit",
+        "slots": [{ "kind": "menu", "name": "Drawing" }, { "kind": "ribbon", "name": "Drawing" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/drawing.svg", "x-solidcraft-field-order": "declared",
+          "required": ["scope"],
+          "properties": {
+            "selection": { "type": "array", "title": "Selected cabinet", "description": "Any board of the cabinet to draw.", "maxItems": 1 },
+            "scope": { "type": "string", "title": "Draw", "description": "A sheet per cabinet in the drawing Woodwork.", "default": "selected", "oneOf": [{"const": "selected", "title": "Selected cabinet"}, {"const": "all", "title": "Every cabinet"}] }
+          }
+        }
+      },
+        {
+          "name": "rebuild", "effect": "edit", "job": true, "dialog_hook": true,
+          "slots": [{"kind": "menu", "name": "Apply settings"}, {"kind": "ribbon", "name": "Apply settings"}],
+          "input_schema": {"type": "object", "x-solidcraft-icon": "icons/rebuild.svg",
+          "required": ["with", "rebuild_anyway", "selection"],
+          "properties": {
+            "with": { "type": "string", "title": "Build again", "description": "Each cabinet built again where it stands.", "default": "settings", "oneOf": [{"const": "settings", "title": "With the settings", "description": "The settings stored now, where a cabinet's differ."}, {"const": "made", "title": "As made", "description": "Each with its own values: after a Woodwork update."}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#apply-settings" },
+            "rebuild_anyway": { "type": "boolean", "title": "Rebuild anyway", "description": "Build again even if that loses what you added to the cabinet; without it, the run stops and lists it.", "default": false },
+            "selection": { "type": "array", "title": "Cabinets", "description": "Any part of each cabinet; empty: all of them; leaving it out is refused." }
+          }}
+        },
+      {
+        "name": "settings-general",
+        "effect": "edit", "job": true,
+        "dialog_hook": true,
+        "slots": [{ "kind": "menu", "name": "General settings" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/settings.svg",
+          "required": ["units", "thickness", "back", "back_thickness", "labels", "about"],
+          "properties": {
+            "units": { "type": "string", "title": "Units", "description": "Unit of the sizes below; kept in mm.", "default": "mm", "oneOf": [{"const": "mm", "title": "Millimetres"}, {"const": "in", "title": "Inches"}] },
+            "thickness": { "type": "number", "title": "Panel thickness", "description": "New cabinets' board thickness.", "minimum": 0.125, "maximum": 50, "default": 18 },
+            "back": { "type": "string", "title": "Back", "description": "New cabinets' back: in a groove, overlaid, rails or none.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "groove", "title": "In a groove", "description": "In a slot in the sides, top and bottom."}, {"const": "rabbet", "title": "In a rabbet", "description": "In a step along the rear edges, top and bottom."}, {"const": "overlay", "title": "Overlaid", "description": "Screwed onto the rear edges."}, {"const": "rails", "title": "Back rails", "description": "No back board: two 100 mm rails, top and bottom, screwed to the wall."}, {"const": "none", "title": "None"}] },
+            "back_thickness": { "type": "number", "title": "Back thickness", "description": "Usually thinner than the rest, such as 6 mm.", "default": 6, "minimum": 0.125, "maximum": 50, "x-solidcraft-visible-when": {"field": "back", "in": ["groove", "rabbet", "overlay"]} },
+            "labels": { "type": "string", "title": "Labels", "description": "Writes each board's cut list name on it.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "no", "title": "No"}, {"const": "yes", "title": "Yes"}] },
+            "about": {"type": "string", "title": "Version", "description": "The installed Woodwork.", "default": "woodwork", "oneOf": [{"const": "woodwork", "title": "Woodwork"}], "x-solidcraft-section": "About", "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/README.md#solidcraft-woodwork"}
+          }
+        }
+      },
+      {
+        "name": "settings-fronts",
+        "effect": "edit", "job": true,
+        "dialog_hook": true,
+        "slots": [{ "kind": "menu", "name": "Fronts settings" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/settings.svg",
+          "required": ["fronts", "reveal", "handle_position", "grip_gap", "front_style", "groove_shape", "groove_spacing", "groove_depth", "frame_width", "panel_thickness"],
+          "properties": {
+            "fronts": { "type": "string", "title": "Fronts", "description": "How new cabinets' fronts sit: Overlay in front, Inset in the opening.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "overlay", "title": "Overlay"}, {"const": "inset", "title": "Inset"}] },
+            "reveal": { "type": "number", "title": "Reveal (mm)", "description": "New cabinets' gap round the fronts, 0.5 to 6 mm.", "minimum": 0.5, "maximum": 6, "default": 2 },
+            "handle_position": { "type": "string", "title": "Handle position", "description": "Where the handle holes go on a door.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "auto", "title": "Auto", "description": "Top on a floor unit, bottom on a wall unit."}, {"const": "top", "title": "Top"}, {"const": "middle", "title": "Middle"}, {"const": "bottom", "title": "Bottom"}] },
+            "grip_gap": { "type": "number", "title": "Grip gap", "description": "How far a grip-edge front stops short: 5 to 50 mm.", "default": 20, "minimum": 0.2, "maximum": 50 },
+            "front_style": { "type": "string", "title": "Front style", "description": "New cabinets' fronts: plain, or with grooves cut in.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "flat", "title": "Flat"}, {"const": "vertical", "title": "Vertical grooves"}, {"const": "horizontal", "title": "Horizontal grooves"}, {"const": "shaker", "title": "Shaker", "description": "A frame round a thinner panel."}, {"const": "glass", "title": "Glass", "description": "Shaker with a 4 mm glass pane."}] },
+            "groove_shape": { "type": "string", "title": "Groove shape", "description": "Square: flat bottom. Round: half round. V: 90° V, twice as wide as deep.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "square", "title": "Square"}, {"const": "round", "title": "Round"}, {"const": "v", "title": "V"}], "x-solidcraft-visible-when": {"field": "front_style", "in": ["keep", "vertical", "horizontal"]} },
+            "groove_spacing": { "type": "number", "title": "Groove spacing", "description": "About how far apart the grooves are.", "default": 50, "minimum": 0.375, "maximum": 300, "x-solidcraft-visible-when": {"field": "front_style", "in": ["keep", "vertical", "horizontal"]} },
+            "groove_depth": { "type": "number", "title": "Groove depth", "description": "How deep the grooves are; they are twice as wide.", "default": 3, "minimum": 0.015, "maximum": 10, "x-solidcraft-visible-when": {"field": "front_style", "in": ["keep", "vertical", "horizontal"]} },
+            "frame_width": { "type": "number", "title": "Frame width", "description": "A shaker front's stiles and rails, 55 to 150 mm wide.", "default": 60, "minimum": 2.1, "maximum": 150, "x-solidcraft-visible-when": {"field": "front_style", "in": ["keep", "shaker", "glass"]} },
+            "panel_thickness": { "type": "number", "title": "Panel thickness", "description": "A shaker front's thinner panel.", "default": 6, "minimum": 0.118, "maximum": 25, "x-solidcraft-visible-when": {"field": "front_style", "in": ["keep", "shaker", "glass"]} }
+          }
+        }
+      },
+      {
+        "name": "settings-doors",
+        "effect": "edit", "job": true,
+        "dialog_hook": true,
+        "slots": [{ "kind": "menu", "name": "Doors settings" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/settings.svg",
+          "required": ["door_handles", "hinge_angle", "double_dividers"],
+          "properties": {
+            "door_handles": { "type": "string", "title": "Door handles", "description": "New cabinets' door handles: holes, a grip edge or a groove.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "none", "title": "None"}, {"const": "knob", "title": "Knob"}, {"const": "pull", "title": "Pull", "description": "Two holes 128 mm apart."}, {"const": "grip", "title": "Grip edge", "description": "No handle: a 45° bevel."}, {"const": "groove", "title": "Finger groove", "description": "No handle: a groove along an edge."}] },
+            "hinge_angle": { "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#hinges-and-slides", "type": "string", "title": "Hinge opening", "description": "How far new cabinets' doors open.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "95", "title": "95 degrees"}, {"const": "110", "title": "110 degrees"}, {"const": "165", "title": "165 degrees"}] },
+            "double_dividers": { "type": "string", "title": "Double dividers", "description": "Two boards where two overlay doors meet on a divider.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "no", "title": "No"}, {"const": "yes", "title": "Yes"}] }
+          }
+        }
+      },
+      {
+        "name": "settings-drawers",
+        "effect": "edit", "job": true,
+        "dialog_hook": true,
+        "slots": [{ "kind": "menu", "name": "Drawer settings" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/settings.svg",
+          "required": ["handles", "drawer_thickness", "drawer_bottom", "drawer_side_height", "drawer_back_height", "tab_width", "drawer_joints", "drawer_front", "slide_type", "slide_position", "strip_thickness", "strip_height", "runner_pitch", "false_back", "sled_bottom"],
+          "properties": {
+            "handles": { "type": "string", "title": "Drawer handles", "description": "New cabinets' drawer handles: holes, a grip edge, a groove or a bottom tab.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "none", "title": "None"}, {"const": "knob", "title": "Knob"}, {"const": "pull", "title": "Pull"}, {"const": "grip", "title": "Grip edge"}, {"const": "groove", "title": "Finger groove"}, {"const": "tab", "title": "Bottom tab"}] },
+            "drawer_thickness": { "type": "number", "title": "Drawer box thickness", "description": "The boxes' sides, front and back, 10 to 25 mm, such as 12 or 18.", "default": 12, "minimum": 0.375, "maximum": 25 },
+            "drawer_bottom": { "type": "number", "title": "Drawer bottom thickness", "description": "The boxes' bottoms, 3 to 19 mm, such as 6 or 9.", "default": 6, "minimum": 0.125, "maximum": 19 },
+            "drawer_side_height": { "type": "number", "title": "Drawer side height", "description": "How tall the boxes' sides are; 0 is as tall as the box. At least 50 mm.", "default": 0, "minimum": 0, "maximum": 1000 },
+            "drawer_back_height": { "type": "number", "title": "Drawer back height", "description": "How tall the boxes' backs are; 0 is as tall as the sides.", "default": 0, "minimum": 0, "maximum": 1000 },
+            "tab_width": { "type": "number", "title": "Tab width", "description": "With Bottom tab handles: the tab's width under the front.", "default": 120, "minimum": 1.5, "maximum": 600, "x-solidcraft-visible-when": {"field": "handles", "in": ["keep", "tab"]} },
+            "drawer_joints": {"type": "string", "title": "Drawer box joints", "description": "How new box cabinets' drawer boxes join at the corners.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "none", "title": "None"}, {"const": "finger", "title": "Finger joints", "description": "Interlocking fingers at the four corners."}]},
+            "drawer_front": {"type": "string", "title": "Drawer front", "description": "New box cabinets' drawers: a front board of their own, or the box's front.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "separate", "title": "Separate"}, {"const": "integrated", "title": "Integrated", "description": "No separate front: the box's front board is the front."}]},
+            "slide_type": { "type": "string", "title": "Slide type", "description": "New cabinets' drawers: metal slides by how far they pull out, or wooden runners.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "partial", "title": "Partial extension", "description": "About three quarters out."}, {"const": "full", "title": "Full extension"}, {"const": "over", "title": "Over-travel", "description": "25 mm further than full."}, {"const": "wood", "title": "Dado runners", "description": "No slides: the bottom runs in a groove in each side."}, {"const": "strips", "title": "Strip runners", "description": "No slides or groove: the bottom runs on a strip on each side."}, {"const": "under_partial", "title": "Undermount partial", "description": "Runners under the box: 42 mm narrower inside, sides 16 mm."}, {"const": "under_full", "title": "Undermount full", "description": "The same, pulling out fully."}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#hinges-and-slides" },
+            "slide_position": { "type": "string", "title": "Slide position", "description": "New cabinets' drawers: the slide at the bottom, middle or top of the box side.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "bottom", "title": "Bottom", "description": "The slide's lower edge just above the box's lower edge."}, {"const": "middle", "title": "Middle"}, {"const": "top", "title": "Top", "description": "The slide's upper edge just below the box side's top edge."}] },
+            "strip_thickness": { "type": "number", "title": "Strip thickness", "description": "Strip runners: thickness of the strip on each side, 6 to 30 mm.", "default": 12, "minimum": 0.23, "maximum": 30, "x-solidcraft-visible-when": {"field": "slide_type", "eq": "strips"} },
+            "strip_height": { "type": "number", "title": "Strip height", "description": "Strip runners: height of the strip, 10 to 60 mm.", "default": 18, "minimum": 0.375, "maximum": 60, "x-solidcraft-visible-when": {"field": "slide_type", "eq": "strips"} },
+            "runner_pitch": { "type": "number", "title": "Runner pitch", "description": "Dado runners: a groove every pitch, drawers whole pitches. 0 off.", "default": 0, "minimum": 0, "maximum": 300, "x-solidcraft-visible-when": {"field": "slide_type", "eq": "wood"} },
+            "false_back": { "type": "number", "title": "False back", "description": "Dado and strip runners: the false back from the box's back, 0 none. Inside depth ends at it.", "default": 120, "minimum": 0, "maximum": 1000, "x-solidcraft-visible-when": {"field": "slide_type", "in": ["keep", "wood", "strips"]} },
+            "sled_bottom": { "type": "number", "title": "Sled bottom thickness", "description": "6 to 40 mm.", "default": 18, "minimum": 0.23, "maximum": 40, "x-solidcraft-visible-when": {"field": "slide_type", "in": ["keep", "wood", "strips"]} }
+          }
+        }
+      },
+      {
+        "name": "settings-plinth",
+        "effect": "edit", "job": true,
+        "dialog_hook": true,
+        "slots": [{ "kind": "menu", "name": "Plinth and wall mount settings" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/settings.svg",
+          "required": ["plinth", "plinth_type", "plinth_setback", "cleat_height", "cleat_thickness"],
+          "properties": {
+            "plinth": { "type": "number", "title": "Plinth / toe kick height", "description": "New cabinets' plinth height, when their Plinth is Yes.", "minimum": 0, "maximum": 500, "default": 100 },
+            "plinth_type": { "type": "string", "title": "Plinth / toe kick type", "description": "New cabinets' plinth type.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "board", "title": "Board"}, {"const": "notch", "title": "Notched sides"}, {"const": "legs", "title": "Legs"}, {"const": "casters", "title": "Casters"}], "x-solidcraft-visible-when": {"not": {"field": "plinth", "eq": 0}} },
+            "plinth_setback": { "type": "number", "title": "Plinth / toe kick set-back", "description": "How far the plinth board or notch is back from the front.", "default": 50, "minimum": 0, "maximum": 200, "x-solidcraft-visible-when": {"field": "plinth_type", "in": ["board", "notch"]} },
+            "cleat_height": { "type": "number", "title": "Cleat height", "description": "A French cleat's height on its long face.", "default": 90, "minimum": 0.125, "maximum": 500 },
+            "cleat_thickness": { "type": "number", "title": "Cleat thickness", "description": "A French cleat's thickness; the back moves forward by it.", "default": 18, "minimum": 0.125, "maximum": 50 }
+          }
+        }
+      },
+      {
+        "name": "settings-joinery",
+        "effect": "edit", "job": true,
+        "dialog_hook": true,
+        "slots": [{ "kind": "menu", "name": "Joinery settings" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/settings.svg",
+          "required": ["joints", "joints_inner", "joint_spacing", "joint_edge", "dowel_d", "dowel_length", "dado_depth", "biscuit", "cam_d", "cam_bolt", "finger_width", "finger_bottom", "pocket_face"],
+          "properties": {
+            "joints": { "type": "string", "title": "Joinery", "description": "How new cabinets' sides are fixed to the bottom and top.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "none", "title": "None"}, {"const": "dowels", "title": "Dowels"}, {"const": "finger", "title": "Finger joints", "description": "Interlocking fingers at the corners."}, {"const": "confirmat", "title": "Confirmat screws"}, {"const": "pocket", "title": "Pocket screws"}, {"const": "cam", "title": "Cam locks"}, {"const": "biscuit", "title": "Biscuits"}, {"const": "dado", "title": "Dado"}, {"const": "screws", "title": "Screws"}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#joinery-at-build" },
+            "joints_inner": { "type": "string", "title": "Joinery inside", "description": "Dividers, fixed shelves and rails in new cabinets.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "none", "title": "None"}, {"const": "dowels", "title": "Dowels"}, {"const": "confirmat", "title": "Confirmat screws"}, {"const": "pocket", "title": "Pocket screws"}, {"const": "cam", "title": "Cam locks"}, {"const": "biscuit", "title": "Biscuits"}, {"const": "dado", "title": "Dado"}, {"const": "screws", "title": "Screws"}], "x-solidcraft-help": "https://github.com/TomasDJo/solidcraft-woodwork/blob/main/docs/usage.md#joinery-at-build" },
+            "joint_spacing": { "type": "number", "title": "Joint spacing", "description": "The most between two dowels or screws along a joint.", "default": 250, "minimum": 0.8, "maximum": 2000, "x-solidcraft-visible-when": {"any": [{"field": "joints", "in": ["dowels", "confirmat", "screws", "biscuit", "cam", "pocket"]}, {"field": "joints_inner", "in": ["dowels", "confirmat", "screws", "biscuit", "cam", "pocket"]}]} },
+            "joint_edge": { "type": "number", "title": "Joint edge distance", "description": "From the edges to the end dowels or screws.", "default": 50, "minimum": 0.2, "maximum": 500, "x-solidcraft-visible-when": {"any": [{"field": "joints", "in": ["dowels", "confirmat", "screws", "biscuit", "cam", "pocket"]}, {"field": "joints_inner", "in": ["dowels", "confirmat", "screws", "biscuit", "cam", "pocket"]}]} },
+            "dowel_d": { "type": "number", "title": "Dowel diameter", "description": "8 mm is usual in 18 mm boards.", "default": 8, "minimum": 0.12, "maximum": 20, "x-solidcraft-visible-when": {"any": [{"field": "joints", "eq": "dowels"}, {"field": "joints_inner", "eq": "dowels"}]} },
+            "dowel_length": { "type": "number", "title": "Dowel length", "description": "Split between the two boards.", "default": 35, "minimum": 0.4, "maximum": 150, "x-solidcraft-visible-when": {"any": [{"field": "joints", "eq": "dowels"}, {"field": "joints_inner", "eq": "dowels"}]} },
+            "dado_depth": { "type": "number", "title": "Dado depth", "description": "Each board in a groove is that much longer at each end.", "default": 6, "minimum": 0.02, "maximum": 25, "x-solidcraft-visible-when": {"any": [{"field": "joints", "eq": "dado"}, {"field": "joints_inner", "eq": "dado"}]} },
+            "biscuit": { "type": "string", "title": "Biscuit size", "description": "New cabinets' biscuit or Domino.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "0", "title": "#0"}, {"const": "10", "title": "#10"}, {"const": "20", "title": "#20"}, {"const": "domino", "title": "Domino 5 x 30"}], "x-solidcraft-visible-when": {"any": [{"field": "joints", "eq": "biscuit"}, {"field": "joints_inner", "eq": "biscuit"}]} },
+            "cam_d": { "type": "number", "title": "Cam size", "description": "15 mm is usual.", "default": 15, "minimum": 0.4, "maximum": 35, "x-solidcraft-visible-when": {"any": [{"field": "joints", "eq": "cam"}, {"field": "joints_inner", "eq": "cam"}]} },
+            "cam_bolt": { "type": "number", "title": "Cam bolt length", "description": "From the bolt's tip to the cam.", "default": 35, "minimum": 0.8, "maximum": 80, "x-solidcraft-visible-when": {"any": [{"field": "joints", "eq": "cam"}, {"field": "joints_inner", "eq": "cam"}]} },
+            "finger_width": { "type": "number", "title": "Finger width", "description": "How wide each finger is; 0 is as thick as the boards.", "default": 0, "minimum": 0, "maximum": 200, "x-solidcraft-visible-when": {"field": "joints", "eq": "finger"} },
+            "finger_bottom": { "type": "string", "title": "Finger-joint the bottom too", "description": "Off: over a plinth the bottom is butted.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "no", "title": "No"}, {"const": "yes", "title": "Yes"}], "x-solidcraft-visible-when": {"field": "joints", "eq": "finger"} },
+            "pocket_face": { "type": "string", "title": "Pocket face", "description": "The bottom and top new cabinets' pocket faces are drilled in.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "outside", "title": "Outside", "description": "Under the bottom, over the top: hidden."}, {"const": "inside", "title": "Inside"}], "x-solidcraft-visible-when": {"any": [{"field": "joints", "eq": "pocket"}, {"field": "joints_inner", "eq": "pocket"}]} }
+          }
+        }
+      },
+      {
+        "name": "settings-cutlist",
+        "effect": "edit", "job": true,
+        "dialog_hook": true,
+        "slots": [{ "kind": "menu", "name": "Cut list settings" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/settings.svg",
+          "required": ["banding", "cut_sizes", "sheet", "kerf", "trim"],
+          "properties": {
+            "banding": { "type": "string", "title": "Edge banding", "description": "The cut list's edge strip: fronts all round, other boards in front.", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "none", "title": "None"}, {"const": "0.4", "title": "0.4 mm"}, {"const": "1", "title": "1 mm"}, {"const": "2", "title": "2 mm"}], "default": "keep" },
+            "cut_sizes": { "type": "string", "title": "Cut list sizes", "description": "The size the cut list gives a banded part.", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "finished", "title": "Finished"}, {"const": "cut", "title": "Cut", "description": "Less the banding."}], "default": "keep", "x-solidcraft-visible-when": {"not": {"field": "banding", "eq": "none"}} },
+            "sheet": { "type": "string", "title": "Sheet size", "description": "The sheets you buy, for the cutting layouts.", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "2440x1220", "title": "2440 x 1220"}, {"const": "2500x1250", "title": "2500 x 1250"}, {"const": "2800x2070", "title": "2800 x 2070"}, {"const": "3050x1530", "title": "3050 x 1530"}], "default": "keep" },
+            "kerf": { "type": "number", "title": "Saw kerf (mm)", "description": "The saw blade's width.", "default": 4, "minimum": 0, "maximum": 10 },
+            "trim": { "type": "number", "title": "Edge trim (mm)", "description": "Cut off each sheet edge first.", "default": 10, "minimum": 0, "maximum": 50 },
+            "prices": { "type": "string", "title": "Prices", "description": "Cost estimate: name = price; e.g. White melamine 18 = 42 (sheets by material and thickness).", "default": "", "maxLength": 2000 }
+          }
+        }
+      },
+      {
+        "name": "settings-display",
+        "effect": "edit",
+        "dialog_hook": true,
+        "slots": [{ "kind": "menu", "name": "Display settings" }],
+        "input_schema": {
+          "type": "object", "x-solidcraft-icon": "icons/settings.svg",
+          "required": ["hardware_models", "fastener_models", "see_through", "camera"],
+          "properties": {
+            "hardware_models": { "type": "string", "title": "Hardware models", "description": "Simple hinges and slides in new cabinets; not in the cut list.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "on", "title": "Shown"}, {"const": "off", "title": "None"}, {"const": "cut", "title": "Shown, cutting the cups", "description": "Needs SolidCraft 0.47; slower before."}] },
+            "fastener_models": { "type": "string", "title": "Fastener models", "description": "Dowels, screws and other fasteners in new cabinets' holes.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "on", "title": "Shown"}, {"const": "off", "title": "None"}] },
+            "see_through": { "type": "string", "title": "See-through boards", "description": "See joints and fittings through the boards; Oak stays solid.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "off", "title": "Off"}, {"const": "on", "title": "On"}] },
+            "camera": { "type": "string", "title": "Camera after a run", "description": "Whether a run frames what it built; Keep leaves it.", "default": "keep", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "fit", "title": "Fit: frame the result"}, {"const": "leave", "title": "Leave as it is"}] }
+          }
+        }
+      }
+    ],
+    "ribbon_groups": [{ "label": "Woodwork settings", "icon": "icons/settings.svg", "entries": ["settings-general", "settings-fronts", "settings-doors", "settings-drawers", "settings-plinth", "settings-joinery", "settings-cutlist", "settings-display"] }],
+    "commands": ["sketch.inspect", "model.edges", "parameters.rename", "solid.box", "solid.combine", "solid.move", "occurrence.copy", "solid.cylinder", "solid.extrude", "sketch.line", "solid.chamfer", "solid.pattern.rectangular", "parameters.add", "timeline.group", "timeline.delete", "component.create", "component.activate", "occurrence.move", "occurrence.ground", "component.list", "component.metadata", "component.metadata.set", "component.delete", "parameters.change", "model.mesh", "model.faces", "joint.as_built", "joint.create", "joint.edit", "joint.list", "construct.axis.two_planes", "sketch.create", "sketch.text", "sketch.finish", "joint.limits", "material.list", "material.create", "material.assign", "material.edit", "inspect.measure", "document.inspect", "select.clear", "view.fit", "drawing.list", "drawing.create", "drawing.open", "drawing.close", "drawing.set", "drawing.sheet.add", "drawing.sheet.delete", "drawing.properties.set", "drawing.view.base", "drawing.view.projected", "drawing.dimension.add", "drawing.note.add", "storage.get", "storage.patch", "browser.visibility"],
+    "permissions": { "files": [{ "name": "cutlists", "read": false, "write": true }], "clock": true },
+    "limits": { "fuel": 20000000000, "memory_mib": 64, "deadline_ms": 30000 }
+  }
+}

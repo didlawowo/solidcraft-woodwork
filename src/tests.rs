@@ -2781,3 +2781,24 @@ fn material_all_of_it_keeps_a_cabinet_named_like_a_box() {
     assert_eq!(bodies, ["Bench box Side L", "Bench box Top"]);
     assert!(written.is_empty());
 }
+
+#[test]
+fn a_log_message_never_passes_the_apps_limit() {
+    // the app stops a plugin whose log message passes 1024 bytes: 150 long, accented names
+    let names: Vec<String> = (0..150).map(|i| format!("Étagère réglée n°{i}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let said = some_names(&names, 400);
+    assert!(
+        said.len() < 1024
+            && said.ends_with(&format!("(+{})", 150 - said.matches(", ").count() - 1))
+    );
+    assert!(log_line(&"é".repeat(2000)).len() <= LOG_MAX);
+    assert_eq!(log_line("short"), "short");
+    // a very long first name is cut to the budget, and the count stays
+    assert!(some_names(&[&"é".repeat(3000), "b"], 400).ends_with("… (+1)"));
+    assert!(some_names(&[&"é".repeat(3000), "b"], 400).len() <= 420);
+    // the cut list's own message, with as many bodies left out
+    let params = json!({"_left_out": names});
+    let list = crate::cutlist::cutlist(&json!({"bodies": []}), &Default::default(), false, &params);
+    assert!(list.is_ok_and(|l| l["message"].as_str().is_some_and(|m| m.len() < 1024)));
+}
