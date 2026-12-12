@@ -20,7 +20,7 @@ How SolidCraft plugins work: manifest, schemas, dialogs, conditions, hooks, prev
   oneOf, bounds, lengths, `x-solidcraft-visible-when` (0.46; 0.45 cannot draw it), `x-solidcraft-help`
   (a field's "More about this field" link into `docs/usage.md`, 0.50; 0.49 turns Run off;
   per field only, about 105 bytes each, so only where a hobbyist needs the guide) and
-  `x-solidcraft-field-order` (0.49.1, the entries whose selection a call may leave out). The dialog shows the fields that `required` names first, in that
+  `x-solidcraft-field-order` (0.49.1, the entries whose selection a call may leave out, and the cut list, whose Reply a call may leave out). The dialog shows the fields that `required` names first, in that
   order, and the rest by key: so a schema lists in `required` every field but the ones a call may
   leave out, which also puts a ` *` after each label, except a field that may be left empty
   (Edit's numbers, the cut list's Save as, a selection), as a required field cannot be.

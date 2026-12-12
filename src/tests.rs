@@ -2853,3 +2853,37 @@ fn a_log_message_never_passes_the_apps_limit() {
     let list = crate::cutlist::cutlist(&json!({"bodies": []}), &Default::default(), false, &params);
     assert!(list.is_ok_and(|l| l["message"].as_str().is_some_and(|m| m.len() < 1024)));
 }
+
+#[test]
+fn a_saved_cut_list_says_what_it_wrote_and_a_short_reply_drops_the_long_lists() {
+    let design = json!({"bodies": [{"name": "Side", "material": "Default",
+        "bbox": {"min": [0, 0, 0], "max": [19.0, 560.0, 760.0]}}]});
+    let list = cutlist::cutlist(&design, &Default::default(), false, &json!({})).unwrap();
+    let written = std::cell::RefCell::new(Vec::new());
+    let mut write = |folder: &str, name: &str, data: &[u8]| {
+        (written.borrow_mut()).push((folder.to_string(), name.to_string(), data.len()));
+        Ok(())
+    };
+    let params = json!({"file": "kitchen", "format": "csv", "reply": "short"});
+    let mut reply = list.clone();
+    save("cutlist", &params, &mut reply, &mut write).unwrap();
+    assert_eq!(written.borrow().len(), 1);
+    let (folder, name, bytes) = written.borrow()[0].clone();
+    assert_eq!(
+        (reply["saved"].clone(), reply["saved_folder"].clone()),
+        (json!(name), json!(folder))
+    );
+    assert_eq!(reply["saved_bytes"], json!(bytes));
+    assert!(bytes > 0);
+    for long in ["csv", "layouts", "parts"] {
+        assert!(reply.get(long).is_none(), "{long} in a short reply");
+    }
+    assert_eq!(reply["boards"], list["boards"]);
+    assert_eq!(reply["sheets"], list["sheets"]);
+    // the default keeps the whole reply, saved or not; an unknown reply is refused before saving
+    let mut full = list.clone();
+    save("cutlist", &json!({"reply": "full"}), &mut full, &mut write).unwrap();
+    assert_eq!(full, list);
+    let wrong = json!({"format": "csv", "diagrams": "yes", "reply": "brief"});
+    assert!(cutlist::cutlist(&design, &Default::default(), false, &wrong).is_err());
+}

@@ -26,7 +26,9 @@ def own_profile(*folders):
         for path in (profile, *folders):
             shutil.rmtree(path, ignore_errors=True)
             path.mkdir(parents=True)
-        keys = ("LOCALAPPDATA", "APPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME")
+        # HOME for macOS, where the profile is ~/Library/Application Support/SolidCraft: without
+        # it, the install below replaced the plugin the user has installed
+        keys = ("LOCALAPPDATA", "APPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "HOME")
         LOCAL.env = os.environ | {key: str(profile) for key in keys}
         version = json.loads((PKG / "plugin.json").read_text(encoding="utf-8"))["version"]
         install = {"command": "plugin.install", "params": {

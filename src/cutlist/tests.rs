@@ -1616,3 +1616,36 @@ fn hollow_bodies_head_the_csv_and_the_message_stays_under_the_log_limit() {
     assert!(message.len() < 1024, "{} bytes", message.len());
     assert!(crate::log_line(message).len() <= crate::LOG_MAX);
 }
+
+#[test]
+fn a_board_with_no_material_is_named_apart_from_the_bodies_left_out() {
+    let body = |name: &str, material: &str, max: [f64; 3]| json!({"name": name, "material": material, "volume_mm3": max[0] * max[1] * max[2], "bbox": {"min": [0, 0, 0], "max": max}});
+    let design = json!({"bodies": [
+        body("Side", "Épicéa 3 plis", [19.0, 620.0, 2480.0]),
+        // split off a board: a board's shape, no material
+        body("Side (2)", "", [19.0, 620.0, 800.0]),
+        body("Shelf", "Default", [19.0, 600.0, 800.0]),
+        // a stand-in, a foot and a pane with no material are no forgotten boards
+        body("Table saw", "Default", [600.0, 600.0, 900.0]),
+        body("Base Leg 1", "", [19.0, 40.0, 100.0]),
+        body("Door glass", "", [4.0, 400.0, 600.0]),
+    ]});
+    let out = left_out(&design, &[]);
+    let missing = names_of(&without_material(&design, &out)).join(", ");
+    assert_eq!(missing, "Side (2), Shelf");
+    let params = json!({"_left_out": ["Side (2)", "Shelf", "Table saw"],
+        "_no_material": ["Side (2)", "Shelf"], "sheets": "Épicéa 3 plis = 2500x1250"});
+    // the entry gives the cut list its own boards only
+    let ours = json!({"bodies": [design["bodies"][0]]});
+    let list = cutlist(&ours, &BTreeMap::new(), false, &params).unwrap();
+    assert!(
+        list["oversize"].as_array().is_none_or(|o| o.is_empty()),
+        "{list}"
+    );
+    assert_eq!(list["no_material"], json!(["Side (2)", "Shelf"]));
+    let message = list["message"].as_str().unwrap();
+    assert!(message.starts_with("2 parts with no material"), "{message}");
+    assert!(message.contains("Table saw"), "{message}");
+    // the bodies left out name the stand-in, not the boards again
+    assert_eq!(message.matches("Shelf").count(), 1, "{message}");
+}

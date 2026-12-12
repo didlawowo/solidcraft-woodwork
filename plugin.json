@@ -2,7 +2,7 @@
   "id": "woodwork",
   "name": "Woodwork",
   "version": "0.8.0",
-  "description": "Caissons et meubles en panneaux : générateur de caissons et liste de débit.",
+  "description": "Caissons et meubles en panneaux : générateur de caissons et liste de débit (calepinage des panneaux, plans de découpe, cut list).",
   "capabilities": ["commands@0.2", "dialog@0.1", "storage@0.1"],
   "updates": {"github": "didlawowo/solidcraft-woodwork"},
   "runtime": {
@@ -217,12 +217,15 @@
         "effect": "edit",
         "slots": [{ "kind": "menu", "name": "Liste de débit" }, { "kind": "ribbon", "name": "Liste de débit" }],
         "input_schema": {
-          "type": "object", "x-solidcraft-icon": "icons/cutlist.svg",
+          "type": "object", "x-solidcraft-icon": "icons/cutlist.svg", "x-solidcraft-field-order": "declared",
           "required": ["format", "diagrams"],
           "properties": {
             "format": { "type": "string", "title": "Format", "description": "Format du fichier créé par « Enregistrer sous ».", "oneOf": [{"const": "pdf", "title": "PDF"}, {"const": "csv", "title": "CSV"}, {"const": "labels", "title": "Étiquettes (PDF)", "description": "24 étiquettes autocollantes sur une feuille A4."}, {"const": "dxf", "title": "DXF", "description": "Un plan par panneau pour une machine CNC."}], "default": "pdf", "x-solidcraft-visible-when": {"not": {"field": "file", "eq": ""}} },
             "diagrams": { "type": "string", "title": "Plans de découpe", "description": "Un plan de chaque panneau dans le PDF.", "oneOf": [{"const": "yes", "title": "Oui"}, {"const": "no", "title": "Non"}], "default": "yes", "x-solidcraft-visible-when": {"field": "format", "eq": "pdf"} },
-            "file": { "type": "string", "title": "Enregistrer sous", "description": "Enregistrement dans le dossier autorisé lors de l'installation.", "default": "", "maxLength": 80 }
+            "file": { "type": "string", "title": "Enregistrer sous", "description": "Enregistrement dans le dossier autorisé lors de l'installation.", "default": "", "maxLength": 80 },
+            "sheets": { "type": "string", "title": "Formats par matériau", "description": "Pour cette liste seulement, à la place de tous ceux des réglages : nom = longueur x largeur en mm, séparés par ; par exemple Épicéa 3 plis = 2500x1250. Vide : les formats des réglages de la liste de débit.", "default": "", "maxLength": 2000 },
+            "prices": { "type": "string", "title": "Prix", "description": "Pour cette liste seulement, à la place de tous ceux des réglages : nom = prix, séparés par ; par exemple Épicéa 3 plis 19 = 85. Vide : les prix des réglages de la liste de débit.", "default": "", "maxLength": 2000 },
+            "reply": { "type": "string", "title": "Réponse", "description": "Pour un script ou un agent : courte, sans le CSV, les plans de découpe ni la liste des pièces ; le nombre de panneaux, les avertissements, le coût et le fichier enregistré restent.", "oneOf": [{"const": "full", "title": "Complète"}, {"const": "short", "title": "Courte"}], "default": "full" }
           }
         }
       },

@@ -42,7 +42,20 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
 - A material's own sheet (`sheets` setting, `cutlist::sheet_sizes`, keyed by `cost::key`) is
   used for its layouts, its sheet count and its yield; `sheet_mm` stays the dialog's size, and
   each line of `sheets` carries its `size_mm`. The message is put together from capped parts
-  (hollow, oversize, unused sizes, left out) and `lib.rs` still cuts it at the log limit.
+  (no material, hollow, oversize, unused sizes, left out) and `lib.rs` still cuts it at the log
+  limit.
+- The entry's `sheets` and `prices` fields are the settings' fields of those names for one run.
+  `settings::design` fills a field the run leaves out from the settings, and also a free text
+  (`Def::Choice("")`) the run leaves empty, so the dialog's empty field keeps the settings'.
+- A body left out that would be listed but for its material (`cutlist::without_material`: not a
+  foot or a pane, `shape_of` says a board, a bar, a round part or a hollow body) goes as
+  `_no_material`, named in `no_material` and at the head of the message, and stays in
+  `left_out`. A board split off another (Split Body) has no material of its own.
+- `lib.rs`'s `save` notes what it wrote: `saved`, `saved_folder` (the grant, `cutlist::FOLDER`,
+  as the plugin never sees the folder's path) and `saved_bytes`. It then calls
+  `cutlist::shorten`, which for `reply: "short"` takes `csv`, `layouts` and `parts` off the reply:
+  serde_json's map is sorted, so those come before `saved` and `sheets` and a reader that cuts a
+  long reply never showed them. The file is written from the whole list, before.
 
 - The cut list measures a board by its world bounding box when the board fills that box, and
   otherwise (an open door, a turned cabinet) by `model.mesh` in the body's own component: one

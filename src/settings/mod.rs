@@ -275,7 +275,10 @@ pub fn design(entry: &str, params: &mut Value, stored: &Value) {
     }
     for (key, field, def, to) in table() {
         let field = if field.is_empty() { key } else { field };
-        if !takes(to) || params.get(field).is_some() {
+        // a free text left empty in the run (the cut list's Sheet size by material and Prices)
+        // keeps what the settings say, as the field says it does
+        let blank = |v: &Value| v == "" && matches!(def, Def::Choice(""));
+        if !takes(to) || params.get(field).is_some_and(|v| !blank(v)) {
             continue;
         }
         params[field] = match def {

@@ -843,3 +843,18 @@ fn a_torsion_box_takes_the_stored_panel_thickness() {
     let odd = json!({"document": {"settings": {"thickness": 90.0}}});
     assert_eq!(panel_thickness(&odd), 18.0);
 }
+
+#[test]
+fn a_cut_list_run_with_empty_sizes_or_prices_keeps_the_settings() {
+    let stored = json!({"document": {"settings": {"sheets": "Spruce = 2500x1250",
+        "prices": "Spruce 19 = 85"}}});
+    let mut p = json!({"sheets": "", "prices": ""});
+    design("cutlist", &mut p, &stored);
+    assert_eq!(p["sheets"], "Spruce = 2500x1250");
+    assert_eq!(p["prices"], "Spruce 19 = 85");
+    // given for the run, they win over the settings
+    let mut p = json!({"sheets": "Spruce = 2440x1220"});
+    design("cutlist", &mut p, &stored);
+    assert_eq!(p["sheets"], "Spruce = 2440x1220");
+    assert_eq!(p["prices"], "Spruce 19 = 85");
+}

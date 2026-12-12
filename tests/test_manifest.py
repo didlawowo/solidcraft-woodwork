@@ -11,11 +11,12 @@ WHEN = "x-solidcraft-visible-when"
 PICKS = "x-solidcraft-selection"  # a pick field of another name (Cabinet's Line): exactly version 1 and accept
 # The Cabinet's selection may be left empty (#335): a new cabinet needs none, so an agent may
 # call the tool without it. Every other entry's selection may be left out too, except Apply
-# settings': an empty one there means every cabinet. Every other field is required, as the
-# dialog's order needs.
+# settings': an empty one there means every cabinet. The cut list's Reply came after scripts
+# called it without one: left out, the reply is full. Every other field is required, as the
+# dialog's order needs; the entries with a field a call may leave out draw them as declared.
 MAY_BE_EMPTY = {("cabinet", "selection"), ("material", "selection"), ("panel", "selection"),
                 ("base", "selection"), ("bolts", "selection"), ("worktop", "selection"),
-                ("drawing", "selection"), ("drawers", "selection")}
+                ("drawing", "selection"), ("drawers", "selection"), ("cutlist", "reply")}
 
 
 def conditions(condition):
@@ -115,7 +116,7 @@ def test_choices_have_titles(approval):
             assert field["default"] in values, at
             for o in options:
                 assert set(o) <= {"const", "title", "description"} and isinstance(o["const"], str) and o.get("title", o["const"]), at
-    assert choices == 83, choices
+    assert choices == 84, choices
     # SolidCraft 0.59 refuses a manifest over 128 KiB (0.45 to 0.58: 64 KiB); the package carries it without white space.
     packed = (PKG / "plugin.json").read_bytes()
     # The one difference: General's About shows the version, filled by build.py (#336).
@@ -181,6 +182,8 @@ def test_the_other_entries_need_no_selection(approval):
     the dialog."""
     manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
     entries = {e["name"]: e["input_schema"] for e in manifest["runtime"]["entries"]}
+    # the cut list's Reply may be left out too: its fields stay in the order they are declared
+    assert entries["cutlist"].get("x-solidcraft-field-order") == "declared"
     for name in ("material", "panel", "base", "bolts", "worktop", "drawing", "drawers"):
         schema = entries[name]
         assert "selection" not in schema.get("required", []), name
