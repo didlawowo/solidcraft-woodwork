@@ -58,15 +58,17 @@ def repository():
     url = run("git", "remote", "get-url", "origin")
     found = re.search(r"github\.com[:/](.+?/.+?)(?:\.git)?$", url)
     if not found:
-        fail(f"origin is not a GitHub repository: {url}")
+        # Without the user:token@ a URL may carry.
+        fail(f"origin is not a GitHub repository: {re.sub(r'//[^/@]*@', '//', url)}")
     return found.group(1)
 
 
 def released(repo, version):
-    """The -fr numbers already released for this version, from the repository's tags."""
+    """The -fr numbers already taken for this version: by a tag, or by a release (a draft has none)."""
     tags = run("gh", "api", f"repos/{repo}/tags", "--paginate", "--jq", ".[].name").split()
+    tags += run("gh", "api", f"repos/{repo}/releases", "--paginate", "--jq", ".[].tag_name").split()
     pattern = re.compile(rf"^v{re.escape(version)}-fr\.(\d+)$")
-    return sorted(int(found.group(1)) for tag in tags if (found := pattern.match(tag)))
+    return sorted({int(found.group(1)) for tag in tags if (found := pattern.match(tag))})
 
 
 def notes(since, version, number):
@@ -107,7 +109,10 @@ def main(argv):
     if dirty:
         stop("the working tree has changes; a release holds only what is committed:\n" + "\n".join(dirty))
 
-    version = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))["version"]
+    try:
+        version = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))["version"]
+    except (OSError, ValueError, KeyError) as error:
+        fail(f"no version in plugin.json: {error!r}")
     numbers = released(repo, version)
     n = int(number) if number is not None else (numbers[-1] + 1 if numbers else 1)
     if n in numbers:
@@ -134,15 +139,17 @@ def main(argv):
     if not archive.is_file():
         fail(f"build.py made no {archive.relative_to(ROOT)}")
     # build.py brings the Workshop listing up to date; a release must not leave the tree changed.
-    if run("git", "status", "--porcelain"):
+    if run("git", "status", "--porcelain", "--untracked-files=no"):
         fail("the build changed tracked files (git status): commit them on develop first, nothing published")
 
     say("==>", f"Publishing {tag}")
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
         f.write(body)
-    url = run("gh", "release", "create", tag, str(archive), "--repo", repo, "--target", develop,
-              "--title", f"Woodwork {version}-fr.{n}", "--notes-file", f.name)
-    os.unlink(f.name)
+    try:
+        url = run("gh", "release", "create", tag, str(archive), "--repo", repo, "--target", develop,
+                  "--title", f"Woodwork {version}-fr.{n}", "--notes-file", f.name)
+    finally:
+        os.unlink(f.name)
     say("OK", f"released: {url}")
 
 
