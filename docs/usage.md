@@ -1679,7 +1679,9 @@ diagrams number the parts the same way), so equal parts share a number. A disc t
 another moves aside on a short leader. A disc goes on a part of its board that the boards in
 front of it leave in sight; a board wholly hidden in that view (a back behind a closed
 cabinet's other boards) is listed under the drawing, *Cachées par d'autres dans cette vue*,
-with its number, and its row is still in the list.
+with its number, and its row is still in the list. Each board is coloured by its table of the
+list (material and thickness), with a key under the drawing; the same colour marks that
+table's heading in the list.
 
 The views draw each board as its box in the design: a board standing at an angle (an open door)
 is drawn as the box around it, square to the axes, and a board's cut-outs and holes are not

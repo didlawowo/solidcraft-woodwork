@@ -119,7 +119,9 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   (a name on several rows takes the row whose sorted sizes are nearest its box's); its disc
   goes on a point of its faces that no later-drawn face covers, else the number is listed
   under the drawing as hidden. Drawers (`<Cabinet> Drawer <n> …`) are pulled out of the front
-  by the depth in the exploded view.
+  by the depth in the exploded view. The exploded view colours a board by its row's table
+  (`pdf::groups`, the list's order: `views::tint(k)`, shaded by the face's axis), and the
+  list's table headings carry the same colour when the PDF has views.
 - DXF (`dxf::holes`): `model.faces` answers in world coordinates, also for a moved cabinet, a
   door in its sub-component and an open door, so a board's own axes are taken from its flat
   faces (the biggest is the thickness), not from the bounding box. Face areas are of the

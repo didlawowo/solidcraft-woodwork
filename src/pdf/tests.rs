@@ -491,3 +491,33 @@ fn each_row_is_numbered_as_in_the_whole_list() {
     assert_eq!(numbers, ["1", "3", "2"]);
     assert!(text.contains("(N\u{fffd})"), "the column's title");
 }
+
+#[test]
+fn each_material_its_colour_in_the_exploded_view_and_before_its_table() {
+    let mut views = with_views(3);
+    views["parts"][2]["material"] = json!("White melamine");
+    let text = String::from_utf8_lossy(&render(&views, "Kitchen", false)).into_owned();
+    let (exploded, tables) = text.split_once("Liste de d").unwrap_or_default();
+    let fill = |k: usize, shade: f64| {
+        let c = super::views::tint(k).map(|c| c * shade);
+        format!("{} {} {} rg", c[0], c[1], c[2])
+    };
+    // the plywood's boards in the first colour, the melamine's in the second, a key to both
+    for (k, legend) in [
+        (0, "(Contreplaqu\u{fffd} bouleau 18 mm)"),
+        (1, "(M\u{fffd}lamin\u{fffd} blanc 18 mm)"),
+    ] {
+        assert!(
+            exploded.contains(&fill(k, 0.84)),
+            "colour {k} on the boards"
+        );
+        assert!(exploded.contains(legend), "{legend} in the key");
+        assert!(
+            tables.contains(&format!("{} {GREY} G", fill(k, 1.0))),
+            "colour {k} by its table"
+        );
+    }
+    // without views, the list's tables carry no colour
+    let plain = String::from_utf8_lossy(&render(&list(3), "Kitchen", false)).into_owned();
+    assert!(!plain.contains(&fill(0, 1.0)));
+}

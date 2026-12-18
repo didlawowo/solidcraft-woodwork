@@ -19,6 +19,9 @@ struct Board {
     num: Option<usize>,
     /// in a drawer (`<Cabinet> Drawer <n> …`): pulled out in the exploded view
     drawer: bool,
+    /// its row's table in the list (material and thickness, `super::groups`): its colour in
+    /// the exploded view
+    tint: Option<usize>,
 }
 
 /// Where a view looks from: `toward` points from the model to the eye, `right` and `up` are the
@@ -65,9 +68,30 @@ const TOP: Camera = Camera {
 /// A face's colour by the axis it faces: the sides, the front and back, the tops. Light wood.
 const WOOD: [[f64; 3]; 3] = [[0.83, 0.73, 0.58], [0.90, 0.82, 0.68], [0.96, 0.92, 0.84]];
 
+/// The exploded view's colours, one a table of the list (material and thickness), on the faces
+/// seen from above: light, apart in hue, so that they print and the numbers stay readable.
+const TINTS: [[f64; 3]; 8] = [
+    [0.96, 0.88, 0.70],
+    [0.72, 0.84, 0.96],
+    [0.76, 0.91, 0.74],
+    [0.97, 0.76, 0.72],
+    [0.85, 0.78, 0.95],
+    [0.99, 0.92, 0.52],
+    [0.72, 0.92, 0.91],
+    [0.88, 0.88, 0.88],
+];
+
+/// How much darker a tinted face is by the axis it faces: the sides, the front and back, the tops.
+const SHADE: [f64; 3] = [0.84, 0.92, 1.0];
+
+/// The colour of table `k` of the list.
+pub(crate) fn tint(k: usize) -> [f64; 3] {
+    TINTS[k % TINTS.len()]
+}
+
 /// How far apart the exploded view sets the boards: each one's centre moves away from the
 /// whole's by this share of its distance, its size kept, so boards that touched no longer do.
-const EXPLODE: f64 = 0.55;
+const EXPLODE: f64 = 0.85;
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -129,6 +153,16 @@ fn boards(list: &Value) -> Vec<Board> {
             .min_by(|a, b| off(&a.1).total_cmp(&off(&b.1)))
             .map(|&(num, _)| num)
     };
+    // each row's table, by its number
+    let parts = list["parts"].as_array().unwrap_or(&none);
+    let groups = super::groups(parts);
+    let tables: HashMap<usize, usize> = (parts.iter().enumerate())
+        .filter_map(|(i, p)| {
+            let same =
+                |g: &&Value| g["material"] == p["material"] && g["thickness"] == p["thickness"];
+            Some((i + 1, groups.iter().position(same)?))
+        })
+        .collect();
     let point =
         |v: &Value| -> Option<[f64; 3]> { Some([v[0].as_f64()?, v[1].as_f64()?, v[2].as_f64()?]) };
     (list["_views"].as_array().unwrap_or(&none).iter())
@@ -137,11 +171,13 @@ fn boards(list: &Value) -> Vec<Board> {
             let name = b["name"].as_str().unwrap_or_default();
             let num = number(name, lo, hi);
             let drawer = in_drawer(name);
+            let tint = num.and_then(|n| tables.get(&n).copied());
             Some(Board {
                 lo,
                 hi,
                 num,
                 drawer,
+                tint,
             })
         })
         .collect()
@@ -175,8 +211,7 @@ fn exploded(boards: &[Board]) -> Vec<Board> {
             Board {
                 lo: [0, 1, 2].map(|i| b.lo[i] + shift[i]),
                 hi: [0, 1, 2].map(|i| b.hi[i] + shift[i]),
-                num: b.num,
-                drawer: b.drawer,
+                ..*b
             }
         })
         .collect()
@@ -338,7 +373,9 @@ fn samples(quad: &Quad) -> Vec<(f64, f64)> {
     out
 }
 
-fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64) -> Drawn {
+/// `boards` seen by `cam`, `scale` points a mm, centred in `frame`; `tinted`, each in its
+/// table's colour (`tint`), else in light wood.
+fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64, tinted: bool) -> Drawn {
     let all = bounds(boards, cam);
     let (cx, cy) = ((all[0] + all[2]) / 2.0, (all[1] + all[3]) / 2.0);
     let (fx, fy) = (frame.0 + frame.2 / 2.0, frame.1 + frame.3 / 2.0);
@@ -375,7 +412,10 @@ fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64) -> Drawn {
                 page(p)
             });
             own.push(quad);
-            let [r, g, bl] = WOOD[axis];
+            let [r, g, bl] = match (tinted, b.tint) {
+                (true, Some(k)) => tint(k).map(|c| c * SHADE[axis]),
+                _ => WOOD[axis],
+            };
             let _ = write!(drawn.ops, "{r} {g} {bl} rg ");
             for (k, (x, y)) in quad.iter().enumerate() {
                 let op = if k == 0 { "m" } else { "l" };
@@ -523,7 +563,7 @@ fn overview(boards: &[Board], title: &str, imperial: bool) -> Vec<u8> {
     {
         let frame = Frame(M + k as f64 * (half + gap), 440.0, half, 290.0);
         let scale = fit(bounds(boards, cam), frame);
-        ops.extend(draw(boards, cam, frame, scale).ops);
+        ops.extend(draw(boards, cam, frame, scale, false).ops);
         caption(&mut ops, frame, name);
     }
     // the plan: room left of each view for its height, under it for its width and name
@@ -544,7 +584,7 @@ fn overview(boards: &[Board], title: &str, imperial: bool) -> Vec<u8> {
         (&TOP, "Dessus", Frame(left, bottom, fw, depth), (0, 1)),
     ];
     for (cam, name, frame, (across, up)) in views {
-        ops.extend(draw(boards, cam, frame, scale).ops);
+        ops.extend(draw(boards, cam, frame, scale, false).ops);
         let (x0, y0) = (frame.0, frame.1);
         let (x1, y1) = (x0 + frame.2, y0 + frame.3);
         dimension(&mut ops, (x0, y0 - 8.0), (x1, y0 - 8.0), &size(across));
@@ -590,7 +630,28 @@ fn disc(ops: &mut Vec<u8>, x: f64, y: f64, r: f64) {
 
 /// Page 2: the boards moved apart, each with its number in a disc; a disc that would cover
 /// another moves aside on a short leader.
-fn exploded_page(boards: &[Board], title: &str) -> Vec<u8> {
+/// The colours of the exploded view, one a table of the list (`tables`: its heading's words),
+/// in rows across the foot of the page from `y` down; the baseline of the last row.
+fn legend(ops: &mut Vec<u8>, tables: &[String], y: f64) -> f64 {
+    let (mut x, mut y) = (M, y);
+    for (k, text) in tables.iter().enumerate() {
+        let wide = 13.0 + width(text, 8.0) + 16.0;
+        if x > M && x + wide > W - M {
+            (x, y) = (M, y - 13.0);
+        }
+        let [r, g, b] = tint(k);
+        let _ = writeln!(
+            ops,
+            "{r} {g} {b} rg {GREY} G 0.5 w {x:.1} {:.1} 9 9 re B",
+            y - 1.5
+        );
+        ops.extend(label(x + 13.0, y, 8.0, false, INK, text, false));
+        x += wide;
+    }
+    y
+}
+
+fn exploded_page(boards: &[Board], title: &str, tables: &[String]) -> Vec<u8> {
     let parts = exploded(boards);
     let mut ops = Vec::new();
     head(
@@ -599,9 +660,19 @@ fn exploded_page(boards: &[Board], title: &str) -> Vec<u8> {
         "Chaque pièce porte le numéro de sa ligne dans la liste de débit (colonne N°) : les pièces \
          identiques partagent le même.",
     );
-    let frame = Frame(M + 10.0, M + 20.0, W - 2.0 * M - 20.0, H - 2.0 * M - 100.0);
+    // the colours' legend under the drawing, the hidden boards under it
+    let top = M + 30.0 + 13.0 * (tables.len().saturating_sub(1) / 3) as f64;
+    if !tables.is_empty() {
+        legend(&mut ops, tables, top);
+    }
+    let bottom = if tables.is_empty() {
+        M + 20.0
+    } else {
+        top + 16.0
+    };
+    let frame = Frame(M + 10.0, bottom, W - 2.0 * M - 20.0, H - M - 80.0 - bottom);
     let scale = fit(bounds(&parts, &FRONT_LEFT), frame);
-    let drawn = draw(&parts, &FRONT_LEFT, frame, scale);
+    let drawn = draw(&parts, &FRONT_LEFT, frame, scale, true);
     ops.extend(drawn.ops);
     let mut hidden = drawn.hidden.clone();
     hidden.sort_unstable();
@@ -613,7 +684,7 @@ fn exploded_page(boards: &[Board], title: &str) -> Vec<u8> {
         for (k, line) in wrap(&text, 8.5, W - 2.0 * M).iter().enumerate() {
             ops.extend(label(
                 M,
-                M + 6.0 - 10.0 * k as f64,
+                M + 14.0 - 10.0 * k as f64,
                 8.5,
                 false,
                 GREY,
@@ -668,9 +739,28 @@ pub(crate) fn pages(list: &Value, title: &str) -> Vec<Vec<u8>> {
         return Vec::new();
     }
     let imperial = list["units"] == "in";
+    let parts = list["parts"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let units = list["units"].as_str().unwrap_or("mm");
+    let tables: Vec<String> = (super::groups(parts).iter())
+        .map(|g| {
+            let material = match g["material"].as_str().unwrap_or("") {
+                "" => "Sans matériau".to_string(),
+                m => super::fr::material(m),
+            };
+            let thick = format!("{} {units}", super::fr::num(&g["thickness"]));
+            // a material named by its thickness (`Fond 5 mm`) is not told it twice
+            match material.contains(&thick) {
+                true => material,
+                false => format!("{material} {thick}"),
+            }
+        })
+        .collect();
     vec![
         overview(&boards, title, imperial),
-        exploded_page(&boards, title),
+        exploded_page(&boards, title, &tables),
     ]
 }
 
@@ -700,6 +790,7 @@ mod tests {
             hi,
             num,
             drawer,
+            tint: None,
         }
     }
 
@@ -767,13 +858,13 @@ mod tests {
         back.num = Some(2);
         let mut door = board([0.0, -20.0, 0.0], [600.0, -2.0, 700.0], false);
         door.num = Some(1);
-        let drawn = draw(&[back, door], &FRONT, frame, 0.5);
+        let drawn = draw(&[back, door], &FRONT, frame, 0.5, false);
         assert_eq!(drawn.hidden, [2]);
         assert_eq!(drawn.centres.iter().map(|c| c.2).collect::<Vec<_>>(), [1]);
         // half behind a narrower door: its number on the half in sight
         let mut narrow = board([0.0, -20.0, 0.0], [150.0, -2.0, 700.0], false);
         narrow.num = Some(1);
-        let drawn = draw(&[back, narrow], &FRONT, frame, 1.0);
+        let drawn = draw(&[back, narrow], &FRONT, frame, 1.0, false);
         let shown = drawn.centres.iter().find(|c| c.2 == 2).copied();
         let Some((x, ..)) = shown else {
             panic!("{:?}", drawn.hidden)
