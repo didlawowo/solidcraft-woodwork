@@ -51,8 +51,9 @@ pub fn grained(material: &str) -> bool {
         "hdf",
         "mélamin",
         "melamin",
-        // a white two-faced board (`Bilaminé`), of particles or fibres
+        // a particleboard melamined on both faces (`Bilaminé`)
         "bilamin",
+        // a hardboard, by its French brand name
         "isorel",
         "agglo",
         "particle",
