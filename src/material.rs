@@ -51,6 +51,9 @@ pub fn grained(material: &str) -> bool {
         "hdf",
         "mélamin",
         "melamin",
+        // a white two-faced board (`Bilaminé`), of particles or fibres
+        "bilamin",
+        "isorel",
         "agglo",
         "particle",
         "particul",
