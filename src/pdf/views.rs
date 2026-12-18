@@ -198,13 +198,14 @@ fn extent(boards: &[Board]) -> ([f64; 3], [f64; 3]) {
 
 /// The boards moved apart for the exploded view (`EXPLODE`), the drawers (front and box) pulled
 /// out of the front by the furniture's depth, so that their boards are not hidden in the cabinet.
-fn exploded(boards: &[Board]) -> Vec<Board> {
+/// `boards` moved apart by `factor` (`EXPLODE` on the whole), the drawers pulled out.
+fn exploded(boards: &[Board], factor: f64) -> Vec<Board> {
     let (lo, hi) = extent(boards);
     let mid = [0, 1, 2].map(|i| (lo[i] + hi[i]) / 2.0);
     let out = hi[1] - lo[1];
     (boards.iter())
         .map(|b| {
-            let mut shift = [0, 1, 2].map(|i| ((b.lo[i] + b.hi[i]) / 2.0 - mid[i]) * EXPLODE);
+            let mut shift = [0, 1, 2].map(|i| ((b.lo[i] + b.hi[i]) / 2.0 - mid[i]) * factor);
             if b.drawer {
                 shift[1] -= out;
             }
@@ -332,8 +333,8 @@ fn order(boards: &[Board], cam: &Camera) -> Vec<usize> {
 struct Drawn {
     ops: Vec<u8>,
     /// each numbered board's anchor on the page, a point of it no later board covers, with its
-    /// number, in the order drawn
-    centres: Vec<(f64, f64, usize)>,
+    /// number and its place in the boards drawn, in the order drawn
+    centres: Vec<(f64, f64, usize, usize)>,
     /// the numbers of the boards wholly hidden by others in this view
     hidden: Vec<usize>,
 }
@@ -375,16 +376,27 @@ fn samples(quad: &Quad) -> Vec<(f64, f64)> {
 
 /// `boards` seen by `cam`, `scale` points a mm, centred in `frame`; `tinted`, each in its
 /// table's colour (`tint`), else in light wood.
-fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64, tinted: bool) -> Drawn {
+/// Where a point of `boards` drawn by `draw` goes on the page.
+fn on_page(
+    boards: &[Board],
+    cam: &Camera,
+    frame: Frame,
+    scale: f64,
+) -> impl Fn([f64; 3]) -> (f64, f64) {
     let all = bounds(boards, cam);
     let (cx, cy) = ((all[0] + all[2]) / 2.0, (all[1] + all[3]) / 2.0);
     let (fx, fy) = (frame.0 + frame.2 / 2.0, frame.1 + frame.3 / 2.0);
-    let page = |p: [f64; 3]| {
+    let (right, up) = (cam.right, cam.up);
+    move |p: [f64; 3]| {
         (
-            fx + (dot(p, cam.right) - cx) * scale,
-            fy + (dot(p, cam.up) - cy) * scale,
+            fx + (dot(p, right) - cx) * scale,
+            fy + (dot(p, up) - cy) * scale,
         )
-    };
+    }
+}
+
+fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64, tinted: bool) -> Drawn {
+    let page = on_page(boards, cam, frame, scale);
     let mut drawn = Drawn {
         ops: b"0.22 G 0.45 w 1 j\n".to_vec(),
         centres: Vec::new(),
@@ -441,7 +453,7 @@ fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64, tinted: bool) 
         let seen =
             (own.iter().flat_map(samples)).find(|&p| !later.iter().flatten().any(|q| inside(q, p)));
         match seen {
-            Some((x, y)) => drawn.centres.push((x, y, num)),
+            Some((x, y)) => drawn.centres.push((x, y, num, i)),
             None => drawn.hidden.push(num),
         }
     }
@@ -651,52 +663,23 @@ fn legend(ops: &mut Vec<u8>, tables: &[String], y: f64) -> f64 {
     y
 }
 
-fn exploded_page(boards: &[Board], title: &str, tables: &[String]) -> Vec<u8> {
-    let parts = exploded(boards);
-    let mut ops = Vec::new();
-    head(
-        &mut ops,
-        &format!("{title} — Vue éclatée"),
-        "Chaque pièce porte le numéro de sa ligne dans la liste de débit (colonne N°) : les pièces \
-         identiques partagent le même.",
-    );
-    // the colours' legend under the drawing, the hidden boards under it
-    let top = M + 30.0 + 13.0 * (tables.len().saturating_sub(1) / 3) as f64;
-    if !tables.is_empty() {
-        legend(&mut ops, tables, top);
-    }
-    let bottom = if tables.is_empty() {
-        M + 20.0
-    } else {
-        top + 16.0
-    };
-    let frame = Frame(M + 10.0, bottom, W - 2.0 * M - 20.0, H - M - 80.0 - bottom);
-    let scale = fit(bounds(&parts, &FRONT_LEFT), frame);
-    let drawn = draw(&parts, &FRONT_LEFT, frame, scale, true);
-    ops.extend(drawn.ops);
-    let mut hidden = drawn.hidden.clone();
-    hidden.sort_unstable();
-    hidden.dedup();
-    hidden.retain(|n| !drawn.centres.iter().any(|c| c.2 == *n));
-    if !hidden.is_empty() {
-        let list: Vec<String> = hidden.iter().map(|n| n.to_string()).collect();
-        let text = format!("Cachées par d'autres dans cette vue : {}.", list.join(", "));
-        for (k, line) in wrap(&text, 8.5, W - 2.0 * M).iter().enumerate() {
-            ops.extend(label(
-                M,
-                M + 14.0 - 10.0 * k as f64,
-                8.5,
-                false,
-                GREY,
-                line,
-                false,
-            ));
-        }
-    }
+/// The bubbles of numbers that sit closer than this (points) to each other on a page are hard
+/// to tell apart: past `CROWDED` of them about one, their boards are drawn again in a detail.
+const NEAR: f64 = 26.0;
+const CROWDED: usize = 2;
+/// The fewest boards a detail is drawn for, and the most details.
+const DETAIL_BOARDS: usize = 5;
+const DETAILS: usize = 3;
+/// How far apart a detail sets its boards: further than the whole, its boards being few.
+const DETAIL_EXPLODE: f64 = 1.8;
+
+/// The numbers' bubbles at `anchors` (x, y, number): each on its anchor, else, to keep clear of
+/// those already set, moved aside on a short leader.
+fn bubbles(ops: &mut Vec<u8>, anchors: &[(f64, f64, String)]) {
     let mut placed: Vec<(f64, f64, f64)> = Vec::new();
-    for (x, y, num) in drawn.centres {
-        let text = num.to_string();
-        let r = (width(&text, 7.5) / 2.0 + 3.0).max(6.0);
+    for (x, y, text) in anchors {
+        let (x, y) = (*x, *y);
+        let r = (width(text, 7.5) / 2.0 + 3.0).max(6.0);
         let free = |px: f64, py: f64| {
             (placed.iter()).all(|&(qx, qy, qr)| (px - qx).hypot(py - qy) > r + qr + 1.0)
         };
@@ -724,12 +707,189 @@ fn exploded_page(boards: &[Board], title: &str, tables: &[String]) -> Vec<u8> {
                 y - 0.6
             );
         }
-        disc(&mut ops, at.0, at.1, r);
-        let x = at.0 - width(&text, 7.5) * 0.53;
-        ops.extend(label(x, at.1 - 2.7, 7.5, true, INK, &text, false));
+        disc(ops, at.0, at.1, r);
+        let x = at.0 - width(text, 7.5) * 0.53;
+        ops.extend(label(x, at.1 - 2.7, 7.5, true, INK, text, false));
         placed.push((at.0, at.1, r));
     }
-    ops
+}
+
+/// The groups of boards whose numbers crowd each other at `anchors` (x, y, number, board), each
+/// grown to the numbered boards that lie within its boxes in the design, the biggest first.
+fn crowds(boards: &[Board], anchors: &[(f64, f64, usize, usize)]) -> Vec<Vec<usize>> {
+    let near = |a: &(f64, f64, usize, usize), b: &(f64, f64, usize, usize)| {
+        (a.0 - b.0).hypot(a.1 - b.1) < NEAR
+    };
+    let crowded: Vec<usize> = (0..anchors.len())
+        .filter(|&k| (anchors.iter()).filter(|o| near(o, &anchors[k])).count() > CROWDED)
+        .collect();
+    // crowded bubbles a little apart still make one crowd
+    let mut group = vec![usize::MAX; anchors.len()];
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for &k in &crowded {
+        if group[k] != usize::MAX {
+            continue;
+        }
+        group[k] = groups.len();
+        let (mut members, mut next) = (vec![k], 0);
+        while next < members.len() {
+            let a = anchors[members[next]];
+            for &o in &crowded {
+                if group[o] == usize::MAX
+                    && (a.0 - anchors[o].0).hypot(a.1 - anchors[o].1) < 1.6 * NEAR
+                {
+                    group[o] = groups.len();
+                    members.push(o);
+                }
+            }
+            next += 1;
+        }
+        groups.push(members.iter().map(|&m| anchors[m].3).collect());
+    }
+    let mut details: Vec<Vec<usize>> = Vec::new();
+    for members in groups {
+        let set: Vec<Board> = members.iter().map(|&i| boards[i]).collect();
+        let (lo, hi) = extent(&set);
+        let within = |b: &Board| (0..3).all(|i| b.lo[i] >= lo[i] - 1.0 && b.hi[i] <= hi[i] + 1.0);
+        let all: Vec<usize> = (0..boards.len())
+            .filter(|&i| boards[i].num.is_some() && within(&boards[i]))
+            .filter(|i| !details.iter().flatten().any(|d| d == i))
+            .collect();
+        if all.len() >= DETAIL_BOARDS {
+            details.push(all);
+        }
+    }
+    details.sort_by_key(|d| std::cmp::Reverse(d.len()));
+    details.truncate(DETAILS);
+    details
+}
+
+/// Under a drawing: the numbers of the boards hidden in it, but those shown or in a detail.
+fn hidden_list(ops: &mut Vec<u8>, drawn: &Drawn, shown_elsewhere: &[usize]) {
+    let mut hidden = drawn.hidden.clone();
+    hidden.sort_unstable();
+    hidden.dedup();
+    hidden.retain(|n| !drawn.centres.iter().any(|c| c.2 == *n) && !shown_elsewhere.contains(n));
+    if hidden.is_empty() {
+        return;
+    }
+    let list: Vec<String> = hidden.iter().map(|n| n.to_string()).collect();
+    let text = format!("Cachées par d'autres dans cette vue : {}.", list.join(", "));
+    for (k, line) in wrap(&text, 8.5, W - 2.0 * M).iter().enumerate() {
+        ops.extend(label(
+            M,
+            M + 14.0 - 10.0 * k as f64,
+            8.5,
+            false,
+            GREY,
+            line,
+            false,
+        ));
+    }
+}
+
+/// The drawing frame of an exploded page, under its head and above its legend, after the legend.
+fn exploded_frame(ops: &mut Vec<u8>, tables: &[String]) -> Frame {
+    let top = M + 30.0 + 13.0 * (tables.len().saturating_sub(1) / 3) as f64;
+    if !tables.is_empty() {
+        legend(ops, tables, top);
+    }
+    let bottom = if tables.is_empty() {
+        M + 20.0
+    } else {
+        top + 16.0
+    };
+    Frame(M + 10.0, bottom, W - 2.0 * M - 20.0, H - M - 80.0 - bottom)
+}
+
+/// The detail's letter: A, B, C.
+fn letter(k: usize) -> char {
+    char::from(b'A' + (k % 26) as u8)
+}
+
+/// The exploded view, then a page for each detail: a crowd of small boards whose numbers would
+/// tread on each other, drawn again bigger and further apart, framed on the view with its letter.
+fn exploded_pages(boards: &[Board], title: &str, tables: &[String], first: usize) -> Vec<Vec<u8>> {
+    let parts = exploded(boards, EXPLODE);
+    let mut ops = Vec::new();
+    head(
+        &mut ops,
+        &format!("{title} — Vue éclatée"),
+        "Chaque pièce porte le numéro de sa ligne dans la liste de débit (colonne N°) : les pièces \
+         identiques partagent le même.",
+    );
+    let frame = exploded_frame(&mut ops, tables);
+    let scale = fit(bounds(&parts, &FRONT_LEFT), frame);
+    let drawn = draw(&parts, &FRONT_LEFT, frame, scale, true);
+    ops.extend(&drawn.ops);
+    let details = crowds(&parts, &drawn.centres);
+    let in_detail = |i: usize| details.iter().flatten().any(|&d| d == i);
+    // a framed detail, its letter and its page on the view
+    let page = on_page(&parts, &FRONT_LEFT, frame, scale);
+    for (k, detail) in details.iter().enumerate() {
+        let set: Vec<Board> = detail.iter().map(|&i| parts[i]).collect();
+        let corners: Vec<(f64, f64)> = set.iter().flat_map(corners).map(&page).collect();
+        let (x0, y0) = corners.iter().fold((f64::INFINITY, f64::INFINITY), |a, p| {
+            (a.0.min(p.0), a.1.min(p.1))
+        });
+        let (x1, y1) = corners
+            .iter()
+            .fold((f64::NEG_INFINITY, f64::NEG_INFINITY), |a, p| {
+                (a.0.max(p.0), a.1.max(p.1))
+            });
+        let (x0, y0, x1, y1) = (x0 - 4.0, y0 - 4.0, x1 + 4.0, y1 + 4.0);
+        let _ = writeln!(
+            ops,
+            "0.55 0.38 0.22 RG 1 w [4 3] 0 d {x0:.2} {y0:.2} {:.2} {:.2} re S [] 0 d",
+            x1 - x0,
+            y1 - y0
+        );
+        let text = format!("Détail {}, page {}", letter(k), first + 1 + k);
+        let _ = writeln!(
+            ops,
+            "1 g {:.2} {:.2} {:.2} 11 re f",
+            x0,
+            y1,
+            width(&text, 8.0) * 1.06 + 6.0
+        );
+        ops.extend(label(x0 + 3.0, y1 + 2.5, 8.0, true, INK, &text, false));
+    }
+    let anchors: Vec<(f64, f64, String)> = (drawn.centres.iter())
+        .filter(|c| !in_detail(c.3))
+        .map(|c| (c.0, c.1, c.2.to_string()))
+        .collect();
+    let detailed: Vec<usize> = (details.iter().flatten())
+        .filter_map(|&i| parts[i].num)
+        .collect();
+    hidden_list(&mut ops, &drawn, &detailed);
+    bubbles(&mut ops, &anchors);
+    let mut pages = vec![ops];
+    // each detail from the design's boards, exploded among themselves
+    for (k, detail) in details.iter().enumerate() {
+        let set: Vec<Board> = detail.iter().map(|&i| boards[i]).collect();
+        let set = exploded(&set, DETAIL_EXPLODE);
+        let mut ops = Vec::new();
+        head(
+            &mut ops,
+            &format!("{title} — Détail {}", letter(k)),
+            &format!(
+                "La zone encadrée {} de la vue éclatée, agrandie : ses pièces, numérotées comme \
+                 dans la liste de débit.",
+                letter(k)
+            ),
+        );
+        let frame = exploded_frame(&mut ops, tables);
+        let scale = fit(bounds(&set, &FRONT_LEFT), frame);
+        let drawn = draw(&set, &FRONT_LEFT, frame, scale, true);
+        ops.extend(&drawn.ops);
+        hidden_list(&mut ops, &drawn, &[]);
+        let anchors: Vec<(f64, f64, String)> = (drawn.centres.iter())
+            .map(|c| (c.0, c.1, c.2.to_string()))
+            .collect();
+        bubbles(&mut ops, &anchors);
+        pages.push(ops);
+    }
+    pages
 }
 
 /// The view pages for `list`, none when it carries no boards to draw (`_views`).
@@ -758,10 +918,9 @@ pub(crate) fn pages(list: &Value, title: &str) -> Vec<Vec<u8>> {
             }
         })
         .collect();
-    vec![
-        overview(&boards, title, imperial),
-        exploded_page(&boards, title, &tables),
-    ]
+    let mut pages = vec![overview(&boards, title, imperial)];
+    pages.extend(exploded_pages(&boards, title, &tables, 2));
+    pages
 }
 
 /// The boards the views draw, as `cutlist`'s entry hands them on in `_views`: each listed body's
@@ -813,7 +972,7 @@ mod tests {
         let left = board([0.0, 0.0, 0.0], [18.0, 500.0, 700.0], false);
         let right = board([18.0, 0.0, 0.0], [36.0, 500.0, 700.0], false);
         let drawer = board([0.0, 0.0, 0.0], [36.0, 500.0, 100.0], true);
-        let moved = exploded(&[left, right, drawer]);
+        let moved = exploded(&[left, right, drawer], EXPLODE);
         assert!(moved[1].lo[0] - moved[0].hi[0] > 5.0, "{moved:?}");
         for (was, now) in [left, right, drawer].iter().zip(&moved) {
             for i in 0..3 {

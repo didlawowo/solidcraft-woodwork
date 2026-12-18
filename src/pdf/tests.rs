@@ -521,3 +521,39 @@ fn each_material_its_colour_in_the_exploded_view_and_before_its_table() {
     let plain = String::from_utf8_lossy(&render(&list(3), "Kitchen", false)).into_owned();
     assert!(!plain.contains(&fill(0, 1.0)));
 }
+
+#[test]
+fn a_crowd_of_small_boards_is_drawn_again_in_a_detail() {
+    let mut list = list(2);
+    list["parts"][1]["parts"] = json!(["Batten"]);
+    // a tall side, and a stack of battens whose numbers would tread on each other
+    let mut boards = vec![
+        json!({"name": "Cabinet Side (0)", "min": [0.0, 0.0, 0.0], "max": [18.0, 560.0, 2000.0]}),
+    ];
+    for k in 0..8 {
+        let z = 900.0 + 22.0 * k as f64;
+        boards
+            .push(json!({"name": "Batten", "min": [20.0, 0.0, z], "max": [40.0, 500.0, z + 20.0]}));
+    }
+    list["_views"] = json!(boards);
+    let pdf = render(&list, "Kitchen", false);
+    well_formed(&pdf);
+    let text = String::from_utf8_lossy(&pdf).into_owned();
+    assert!(
+        text.contains("(Kitchen \u{fffd} D\u{fffd}tail A)"),
+        "a page for the detail"
+    );
+    assert!(
+        text.contains("(D\u{fffd}tail A, page 3)"),
+        "its frame on the exploded view"
+    );
+    // the battens' number is on the detail, not on the crowded view
+    let (exploded, detail) = text.split_once("tail A)").unwrap_or_default();
+    let discs = |page: &str| {
+        page.lines()
+            .filter(|l| l.starts_with("BT /F2 7.5 Tf") && l.ends_with("(2) Tj ET"))
+            .count()
+    };
+    assert_eq!(discs(exploded), 0);
+    assert!(discs(detail.split("Liste de d").next().unwrap_or_default()) >= 8);
+}

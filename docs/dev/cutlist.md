@@ -121,7 +121,11 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   under the drawing as hidden. Drawers (`<Cabinet> Drawer <n> …`) are pulled out of the front
   by the depth in the exploded view. The exploded view colours a board by its row's table
   (`pdf::groups`, the list's order: `views::tint(k)`, shaded by the face's axis), and the
-  list's table headings carry the same colour when the PDF has views.
+  list's table headings carry the same colour when the PDF has views. A detail (`crowds`) is a
+  group of bubbles with more than `CROWDED` others within `NEAR` points, grown to the numbered
+  boards inside its boxes in the design; at least `DETAIL_BOARDS` of them, up to `DETAILS`
+  details. Its boards lose their bubbles on the exploded view, framed there, and are drawn on
+  a page after it, exploded among themselves by `DETAIL_EXPLODE`.
 - DXF (`dxf::holes`): `model.faces` answers in world coordinates, also for a moved cabinet, a
   door in its sub-component and an open door, so a board's own axes are taken from its flat
   faces (the biggest is the thickness), not from the bounding box. Face areas are of the

@@ -1681,7 +1681,10 @@ front of it leave in sight; a board wholly hidden in that view (a back behind a 
 cabinet's other boards) is listed under the drawing, *Cachées par d'autres dans cette vue*,
 with its number, and its row is still in the list. Each board is coloured by its table of the
 list (material and thickness), with a key under the drawing; the same colour marks that
-table's heading in the list.
+table's heading in the list. Where small boards crowd, their numbers treading on each other
+(a drying rack's battens), the exploded view frames them with a letter instead, *Détail A,
+page 3*, and a page of its own draws them again bigger and further apart, with their numbers;
+up to three details, the biggest crowds first.
 
 The views draw each board as its box in the design: a board standing at an angle (an open door)
 is drawn as the box around it, square to the axes, and a board's cut-outs and holes are not
