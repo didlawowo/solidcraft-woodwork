@@ -158,6 +158,14 @@ Needs Rust with the `wasm32-unknown-unknown` target, `wasm-tools`, Python and th
 The package lands in `dist/woodwork-<version>.zip`; it can also be installed from
 **Preferences > Plugins > Install plugin...**
 
+This fork publishes its French package as a GitHub release, built from `origin/develop`:
+
+    task release:dry-run       # the next version (v<version>-fr.<N>), its notes, nothing done
+    task release               # build woodwork-<version>-fr.<N>.zip and publish it (NUMBER=8, TEST=1)
+
+`task release` is `python scripts/release_fork.py`, which refuses a working tree with changes
+or a number already released.
+
 ## Layout
 
 - `plugin.json`: the manifest: the functions, their dialogs and the app commands they use.

@@ -1,0 +1,12 @@
+version: "3"
+
+tasks:
+  release:
+    desc: "Build woodwork-<version>-fr.<N>.zip from origin/develop and publish it as a GitHub release (NUMBER=8, TEST=1, NOTES=notes.md)"
+    cmds:
+      - python3 scripts/release_fork.py {{if .NUMBER}}--number {{.NUMBER}}{{end}} {{if .TEST}}--test{{end}} {{if .NOTES}}--notes {{.NOTES}}{{end}} {{.CLI_ARGS}}
+
+  release:dry-run:
+    desc: "What task release would build and publish, nothing done"
+    cmds:
+      - python3 scripts/release_fork.py --dry-run {{if .NUMBER}}--number {{.NUMBER}}{{end}} {{if .NOTES}}--notes {{.NOTES}}{{end}}
