@@ -140,6 +140,8 @@ def test_saved_as_a_file(approval):
         pages = lambda pdf: pdf.count(b"/Type /Page ")
         assert b"(Plans de travail, achet\xe9s \xe0 la longueur)" in pdf and b"(Plans de d\xe9coupe)" in pdf and b"panneau 1 sur 1" in pdf and b"Plans de d\xe9coupe" not in plain
         assert pages(pdf) > pages(plain), (pages(pdf), pages(plain))
+        # The furniture drawn first: the overview, then the exploded view numbered as the list.
+        assert pdf.index(b"Vue d'ensemble") < pdf.index(b"Vue \xe9clat\xe9e") < pdf.index(b"Liste de d\xe9bit"), pdf[:200]
         # Labels: one per board, in the order of the cutting diagrams, then the worktop on no sheet.
         labels = (folder / "Stickers.pdf").read_bytes()
         assert results[8]["result"]["saved"] == "Stickers.pdf" and labels.endswith(b"%%EOF\n")

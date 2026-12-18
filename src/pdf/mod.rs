@@ -6,6 +6,7 @@ use serde_json::Value;
 
 mod fr;
 pub mod labels;
+pub mod views;
 
 const W: f64 = 595.0; // A4 in points
 const H: f64 = 842.0;
@@ -83,14 +84,21 @@ const SHADE: f64 = 0.955;
 fn text_ops(x: f64, y: f64, size: f64, bold: bool, grey: f64, text: &str) -> Vec<u8> {
     let font = if bold { 2 } else { 1 };
     let mut ops = format!("BT /F{font} {size} Tf {grey} g {x:.1} {y:.1} Td (").into_bytes();
-    for b in text.chars().map(byte) {
-        if matches!(b, b'(' | b')' | b'\\') {
-            ops.push(b'\\');
-        }
-        ops.push(b);
-    }
+    ops.extend(escaped(text));
     ops.extend(b") Tj ET\n");
     ops
+}
+
+/// `text` in WinAnsi, its brackets and backslashes escaped, to go between a string's brackets.
+fn escaped(text: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    for b in text.chars().map(byte) {
+        if matches!(b, b'(' | b')' | b'\\') {
+            out.push(b'\\');
+        }
+        out.push(b);
+    }
+    out
 }
 
 /// The pages' drawing operators, and how far down the current page is filled.
@@ -360,10 +368,11 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     // One table per material and thickness, in the order of the sheets to buy.
     let cols = [
         ("COUPÉ", M + 4.0, false, false),
-        ("QTÉ", M + 52.0, true, false),
-        ("LONGUEUR", M + 110.0, true, true),
-        ("LARGEUR", M + 160.0, true, true),
-        ("ÉP.", M + 200.0, true, false),
+        ("N°", M + 44.0, true, true),
+        ("QTÉ", M + 70.0, true, false),
+        ("LONGUEUR", M + 118.0, true, true),
+        ("LARGEUR", M + 164.0, true, true),
+        ("ÉP.", M + 202.0, true, false),
         ("FIL", M + 212.0, false, false),
         ("CHANTS", M + 244.0, false, true),
         ("PIÈCES", M + 284.0, false, false),
@@ -380,12 +389,15 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     for sheet in groups {
         let same =
             |p: &&Value| p["material"] == sheet["material"] && p["thickness"] == sheet["thickness"];
-        let rows: Vec<Vec<String>> = (parts.iter().filter(same))
-            .map(|p| {
+        // a row's number is its place in the whole list, as on the views and the diagrams
+        let rows: Vec<Vec<String>> = (parts.iter().enumerate())
+            .filter(|(_, p)| same(p))
+            .map(|(i, p)| {
                 let names = p["parts"].as_array().unwrap_or(&none);
                 let names: Vec<&str> = names.iter().filter_map(Value::as_str).collect();
                 vec![
                     String::new(),
+                    (i + 1).to_string(),
                     shown(&p["qty"]),
                     fr::num(&p["length"]),
                     fr::num(&p["width"]),
@@ -618,6 +630,8 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     if diagrams {
         cutting_diagrams(&mut doc, list);
     }
+    // the furniture drawn whole and exploded, numbered as the list, before it
+    doc.pages.splice(0..0, views::pages(list, title));
     doc.number(title);
     assemble(&doc.pages)
 }

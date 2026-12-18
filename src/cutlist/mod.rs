@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Millimetres as inches to the nearest 1/32: `23 1/4`, `3/4`, `24`.
-fn inches(mm: f64) -> String {
+pub(crate) fn inches(mm: f64) -> String {
     let n = (mm / 25.4 * 32.0).round() as i64;
     let (whole, mut num, mut den) = (n / 32, n % 32, 32);
     while num != 0 && num % 2 == 0 {

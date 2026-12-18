@@ -1556,7 +1556,8 @@ size less the tape on each banded edge. The list says which it shows.
 Fill in **Save as** with a name to also get the list as a file, in the **Format** chosen
 (it shows once there is a name, and **Cutting diagrams** with PDF):
 PDF, a printable A4 list with a tick box per board and per piece of hardware, one table per
-material and thickness, the sheets to buy and the cutting diagrams; CSV, for a spreadsheet; or
+material and thickness, the sheets to buy and the cutting diagrams, after two pages of views (see
+[Views at the head of the PDF](#views-at-the-head-of-the-pdf)); CSV, for a spreadsheet; or
 Labels (PDF), a sticker per board to stick on after cutting (see [Part labels](#part-labels)); or
 DXF, a drawing per sheet for a CNC router or CAD program (see [DXF](#dxf)). The PDF and the labels are
 printed in French (decimal comma, banded edges marked `Lo` along the length and `La` along the
@@ -1665,6 +1666,22 @@ parts share a number), then each sheet with its parts outlined and numbered with
 (the number only on a small part), the offcuts grey and the trim dashed. Each sheet's heading
 gives the material, thickness, sheet n of m and its yield, the share of the sheet that becomes
 parts.
+
+### Views at the head of the PDF
+
+The PDF opens with two pages that show what the list is for. The first, *Vue d'ensemble*, draws
+the listed boards from the front left and from the back right, then a plan in European
+projection at one scale: the front (*Face*), the left side on its right (*Côté gauche*) and the
+top under the front (*Dessus*), each with its overall width, depth or height. The second, *Vue
+éclatée*, draws the boards moved apart, the drawers pulled out of the front, each with its
+number in a disc: the row of the list it is on, in the tables' **N°** column (the cutting
+diagrams number the parts the same way), so equal parts share a number. A disc that would cover
+another moves aside on a short leader.
+
+The views draw each board as its box in the design: a board standing at an angle (an open door)
+is drawn as the box around it, square to the axes, and a board's cut-outs and holes are not
+drawn. Only the listed boards are drawn, not the hardware or the bodies the list leaves out. A
+list with no boards has no views.
 
 ### Part labels
 
