@@ -33,7 +33,7 @@ const S2: f64 = std::f64::consts::SQRT_2;
 const S3: f64 = 1.732_050_807_568_877_2;
 const S6: f64 = 2.449_489_742_783_178;
 
-/// From the front, left and above: the front of the furniture (-Y) faces down and left.
+/// From the front, left and above: the front of the furniture (-Y) faces down and right.
 const FRONT_LEFT: Camera = Camera {
     toward: [-1.0 / S3, -1.0 / S3, 1.0 / S3],
     right: [1.0 / S2, -1.0 / S2, 0.0],
@@ -77,26 +77,66 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 #[derive(Clone, Copy)]
 struct Frame(f64, f64, f64, f64);
 
+/// The three sizes of a box, smallest first.
+fn sorted(mut sizes: [f64; 3]) -> [f64; 3] {
+    sizes.sort_by(f64::total_cmp);
+    sizes
+}
+
+/// Whether `name` is a drawer's board, `<Cabinet> Drawer <n> …`: a cabinet named `Tall Drawer`
+/// is not one.
+fn in_drawer(name: &str) -> bool {
+    (name.match_indices("Drawer ")).any(|(at, word)| {
+        let rest = &name[at + word.len()..];
+        name[..at].ends_with(' ') && rest.starts_with(|c: char| c.is_ascii_digit())
+    })
+}
+
 /// The boards of `list["_views"]` (name, `min` and `max` in world mm), numbered by the row of
-/// `list["parts"]` that names them; a body with no size is skipped.
+/// `list["parts"]` that names them; a body with no size is skipped. A name on several rows (two
+/// bodies of yours named alike, of other sizes) takes the row whose sizes are nearest its box's.
 fn boards(list: &Value) -> Vec<Board> {
     let none = vec![];
-    let mut nums: HashMap<&str, usize> = HashMap::new();
+    // each name's rows, with the row's sizes sorted
+    type Rows = Vec<(usize, Option<[f64; 3]>)>;
+    let mut rows: HashMap<&str, Rows> = HashMap::new();
     for (i, row) in list["parts"].as_array().unwrap_or(&none).iter().enumerate() {
+        let size = |key: &str| row[key].as_f64();
+        let sizes = (|| {
+            Some(sorted([
+                size("length")?,
+                size("width")?,
+                size("thickness")?,
+            ]))
+        })();
         for name in row["parts"].as_array().unwrap_or(&none) {
             if let Some(name) = name.as_str() {
-                nums.entry(name).or_insert(i + 1);
+                let seen = rows.entry(name).or_default();
+                if seen.last().is_none_or(|&(at, _)| at != i + 1) {
+                    seen.push((i + 1, sizes));
+                }
             }
         }
     }
+    let number = |name: &str, lo: [f64; 3], hi: [f64; 3]| {
+        let found = rows.get(name)?;
+        let boxed = sorted([0, 1, 2].map(|i| hi[i] - lo[i]));
+        let off = |sizes: &Option<[f64; 3]>| match sizes {
+            Some(s) => (0..3).map(|i| (s[i] - boxed[i]).abs()).sum::<f64>(),
+            None => f64::INFINITY,
+        };
+        (found.iter())
+            .min_by(|a, b| off(&a.1).total_cmp(&off(&b.1)))
+            .map(|&(num, _)| num)
+    };
     let point =
         |v: &Value| -> Option<[f64; 3]> { Some([v[0].as_f64()?, v[1].as_f64()?, v[2].as_f64()?]) };
     (list["_views"].as_array().unwrap_or(&none).iter())
         .filter_map(|b| {
             let (lo, hi) = (point(&b["min"])?, point(&b["max"])?);
             let name = b["name"].as_str().unwrap_or_default();
-            let num = nums.get(name).copied();
-            let drawer = name.contains(" Drawer ");
+            let num = number(name, lo, hi);
+            let drawer = in_drawer(name);
             Some(Board {
                 lo,
                 hi,
@@ -120,8 +160,8 @@ fn extent(boards: &[Board]) -> ([f64; 3], [f64; 3]) {
     (lo, hi)
 }
 
-/// The boards moved apart for the exploded view (`EXPLODE`), the drawers pulled out of the
-/// front by the furniture's depth, so that their boxes are not hidden behind their fronts.
+/// The boards moved apart for the exploded view (`EXPLODE`), the drawers (front and box) pulled
+/// out of the front by the furniture's depth, so that their boards are not hidden in the cabinet.
 fn exploded(boards: &[Board]) -> Vec<Board> {
     let (lo, hi) = extent(boards);
     let mid = [0, 1, 2].map(|i| (lo[i] + hi[i]) / 2.0);
@@ -164,9 +204,11 @@ fn bounds(boards: &[Board], cam: &Camera) -> [f64; 4] {
 /// The scale that fits `bounds` in `frame`.
 fn fit(bounds: [f64; 4], frame: Frame) -> f64 {
     let (w, h) = (bounds[2] - bounds[0], bounds[3] - bounds[1]);
-    match w > 0.0 && h > 0.0 {
-        true => (frame.2 / w).min(frame.3 / h),
-        false => 1.0,
+    match (w > 0.0, h > 0.0) {
+        (true, true) => (frame.2 / w).min(frame.3 / h),
+        (true, false) => frame.2 / w,
+        (false, true) => frame.3 / h,
+        (false, false) => 1.0,
     }
 }
 
@@ -180,8 +222,23 @@ fn order(boards: &[Board], cam: &Camera) -> Vec<usize> {
     let rects: Vec<[f64; 4]> = (boards.iter())
         .map(|b| bounds(std::slice::from_ref(b), cam))
         .collect();
+    // A flat view goes by the face it sees (a back in its groove stays behind the sides it sits
+    // between), a corner view by the centres.
+    let flat = cam.toward.iter().filter(|t| t.abs() > 1e-9).count() == 1;
     let depth: Vec<f64> = (boards.iter())
-        .map(|b| dot([0, 1, 2].map(|i| (b.lo[i] + b.hi[i]) / 2.0), cam.toward))
+        .map(|b| match flat {
+            true => (0..3)
+                .map(|k| {
+                    cam.toward[k]
+                        * if cam.toward[k] > 0.0 {
+                            b.hi[k]
+                        } else {
+                            b.lo[k]
+                        }
+                })
+                .sum(),
+            false => dot([0, 1, 2].map(|i| (b.lo[i] + b.hi[i]) / 2.0), cam.toward),
+        })
         .collect();
     let mut after: Vec<Vec<usize>> = vec![Vec::new(); n]; // after[i]: drawn once i is
     let mut waiting = vec![0usize; n];
@@ -192,9 +249,11 @@ fn order(boards: &[Board], cam: &Camera) -> Vec<usize> {
             {
                 continue; // apart on the page
             }
-            let near = (0..3)
+            // every axis that parts them; two that disagree (boxes apart along both, crossing
+            // on the page) say nothing about which hides the other
+            let mut nears = (0..3)
                 .filter(|&k| cam.toward[k].abs() > 1e-9)
-                .find_map(|k| {
+                .filter_map(|k| {
                     let eye = cam.toward[k] > 0.0;
                     if boards[i].hi[k] <= boards[j].lo[k] + EPS {
                         Some(if eye { j } else { i })
@@ -204,6 +263,9 @@ fn order(boards: &[Board], cam: &Camera) -> Vec<usize> {
                         None
                     }
                 });
+            let near = nears
+                .next()
+                .filter(|&first| nears.all(|other| other == first));
             if let Some(near) = near {
                 let far = if near == i { j } else { i };
                 after[far].push(near);
@@ -234,8 +296,46 @@ fn order(boards: &[Board], cam: &Camera) -> Vec<usize> {
 /// A drawing of `boards` seen by `cam`, its page box centred in `frame` at `scale`.
 struct Drawn {
     ops: Vec<u8>,
-    /// each numbered board's centre on the page, with its number, in the order drawn
+    /// each numbered board's anchor on the page, a point of it no later board covers, with its
+    /// number, in the order drawn
     centres: Vec<(f64, f64, usize)>,
+    /// the numbers of the boards wholly hidden by others in this view
+    hidden: Vec<usize>,
+}
+
+type Quad = [(f64, f64); 4];
+
+/// Whether `p` is inside the convex `quad` (corners in order round it, either way).
+fn inside(quad: &Quad, p: (f64, f64)) -> bool {
+    let mut sign = 0.0;
+    for k in 0..4 {
+        let (a, b) = (quad[k], quad[(k + 1) % 4]);
+        let cross = (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0);
+        if cross.abs() < 1e-9 {
+            continue;
+        }
+        if sign * cross < 0.0 {
+            return false;
+        }
+        sign = cross;
+    }
+    sign != 0.0
+}
+
+/// Points spread over `quad`, its middle first.
+fn samples(quad: &Quad) -> Vec<(f64, f64)> {
+    let at = |s: f64, t: f64| {
+        let mix =
+            |a: (f64, f64), b: (f64, f64), k: f64| (a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k);
+        mix(mix(quad[0], quad[1], s), mix(quad[3], quad[2], s), t)
+    };
+    let mut out = vec![at(0.5, 0.5)];
+    for s in [0.2, 0.35, 0.5, 0.65, 0.8] {
+        for t in [0.2, 0.35, 0.5, 0.65, 0.8] {
+            out.push(at(s, t));
+        }
+    }
+    out
 }
 
 fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64) -> Drawn {
@@ -251,9 +351,14 @@ fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64) -> Drawn {
     let mut drawn = Drawn {
         ops: b"0.22 G 0.45 w 1 j\n".to_vec(),
         centres: Vec::new(),
+        hidden: Vec::new(),
     };
-    for i in order(boards, cam) {
+    // each board's faces as drawn, in the order drawn
+    let mut faces: Vec<Vec<Quad>> = Vec::new();
+    let order = order(boards, cam);
+    for &i in &order {
         let b = &boards[i];
+        let mut own = Vec::new();
         for axis in 0..3 {
             let side = cam.toward[axis];
             if side.abs() < 1e-9 {
@@ -269,6 +374,7 @@ fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64) -> Drawn {
                 p[v] = if c == 1 { b.hi[v] } else { b.lo[v] };
                 page(p)
             });
+            own.push(quad);
             let [r, g, bl] = WOOD[axis];
             let _ = write!(drawn.ops, "{r} {g} {bl} rg ");
             for (k, (x, y)) in quad.iter().enumerate() {
@@ -277,9 +383,26 @@ fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64) -> Drawn {
             }
             drawn.ops.extend_from_slice(b"h B\n");
         }
-        if let Some(num) = b.num {
-            let (x, y) = page([0, 1, 2].map(|i| (b.lo[i] + b.hi[i]) / 2.0));
-            drawn.centres.push((x, y, num));
+        faces.push(own);
+    }
+    // A number goes on a point of its board that the boards drawn later leave in sight, the
+    // middle of its biggest face first; a board with none in sight is listed as hidden.
+    for (k, &i) in order.iter().enumerate() {
+        let Some(num) = boards[i].num else {
+            continue;
+        };
+        let area = |q: &Quad| {
+            let (a, b, c) = (q[0], q[1], q[3]);
+            ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs()
+        };
+        let mut own = faces[k].clone();
+        own.sort_by(|a, b| area(b).total_cmp(&area(a)));
+        let later = &faces[k + 1..];
+        let seen =
+            (own.iter().flat_map(samples)).find(|&p| !later.iter().flatten().any(|q| inside(q, p)));
+        match seen {
+            Some((x, y)) => drawn.centres.push((x, y, num)),
+            None => drawn.hidden.push(num),
         }
     }
     drawn
@@ -480,6 +603,25 @@ fn exploded_page(boards: &[Board], title: &str) -> Vec<u8> {
     let scale = fit(bounds(&parts, &FRONT_LEFT), frame);
     let drawn = draw(&parts, &FRONT_LEFT, frame, scale);
     ops.extend(drawn.ops);
+    let mut hidden = drawn.hidden.clone();
+    hidden.sort_unstable();
+    hidden.dedup();
+    hidden.retain(|n| !drawn.centres.iter().any(|c| c.2 == *n));
+    if !hidden.is_empty() {
+        let list: Vec<String> = hidden.iter().map(|n| n.to_string()).collect();
+        let text = format!("Cachées par d'autres dans cette vue : {}.", list.join(", "));
+        for (k, line) in wrap(&text, 8.5, W - 2.0 * M).iter().enumerate() {
+            ops.extend(label(
+                M,
+                M + 6.0 - 10.0 * k as f64,
+                8.5,
+                false,
+                GREY,
+                line,
+                false,
+            ));
+        }
+    }
     let mut placed: Vec<(f64, f64, f64)> = Vec::new();
     for (x, y, num) in drawn.centres {
         let text = num.to_string();
@@ -538,6 +680,11 @@ pub fn of(bodies: &Value) -> Value {
     let all = bodies.as_array().into_iter().flatten();
     json!(all
         .filter(|b| b["bbox"]["min"].is_array() && b["bbox"]["max"].is_array())
+        // as the cut list: no feet, casters or glass
+        .filter(|b| {
+            let name = b["name"].as_str().unwrap_or("");
+            !crate::fittings::is_foot(name) && !crate::fittings::is_glass(name)
+        })
         .map(|b| json!({"name": b["name"], "min": b["bbox"]["min"], "max": b["bbox"]["max"]}))
         .collect::<Vec<_>>())
 }
@@ -585,5 +732,88 @@ mod tests {
         // out of the front by the whole depth, plus the spread
         assert!(moved[2].hi[1] <= drawer.hi[1] - 500.0, "{moved:?}");
         assert!(moved[0].hi[1] > 0.0);
+    }
+
+    fn numbered(views: Value, parts: Value) -> Vec<Board> {
+        boards(&json!({"_views": views, "parts": parts}))
+    }
+
+    #[test]
+    fn two_bodies_named_alike_take_the_row_of_their_size() {
+        let row = |l: f64, w: f64| json!({"length": l, "width": w, "thickness": 18.0, "parts": ["Panneau"]});
+        let parts = json!([row(720.0, 560.0), {"length": 100.0, "width": 50.0, "thickness": 6.0, "parts": ["Other"]}, row(300.0, 200.0)]);
+        let views = json!([
+            {"name": "Panneau", "min": [0, 0, 0], "max": [300.0, 18.0, 200.0]},
+            {"name": "Panneau", "min": [0, 0, 0], "max": [18.0, 560.0, 720.0]},
+            {"name": "Nobody", "min": [0, 0, 0], "max": [1.0, 1.0, 1.0]},
+        ]);
+        let nums: Vec<Option<usize>> = numbered(views, parts).iter().map(|b| b.num).collect();
+        assert_eq!(nums, [Some(3), Some(1), None]);
+    }
+
+    #[test]
+    fn a_drawers_boards_and_not_a_cabinet_named_drawer() {
+        assert!(in_drawer("Cabinet Drawer 1 Front"));
+        assert!(in_drawer("Tall Drawer Drawer 2 Left"));
+        assert!(!in_drawer("Tall Drawer Side L"));
+        assert!(!in_drawer("Cabinet Drawers"));
+    }
+
+    #[test]
+    fn a_number_goes_where_its_board_shows_or_is_listed_as_hidden() {
+        let frame = Frame(0.0, 0.0, 400.0, 400.0);
+        // a small board right behind a big door, seen from the front: hidden
+        let mut back = board([100.0, 50.0, 100.0], [200.0, 68.0, 200.0], false);
+        back.num = Some(2);
+        let mut door = board([0.0, -20.0, 0.0], [600.0, -2.0, 700.0], false);
+        door.num = Some(1);
+        let drawn = draw(&[back, door], &FRONT, frame, 0.5);
+        assert_eq!(drawn.hidden, [2]);
+        assert_eq!(drawn.centres.iter().map(|c| c.2).collect::<Vec<_>>(), [1]);
+        // half behind a narrower door: its number on the half in sight
+        let mut narrow = board([0.0, -20.0, 0.0], [150.0, -2.0, 700.0], false);
+        narrow.num = Some(1);
+        let drawn = draw(&[back, narrow], &FRONT, frame, 1.0);
+        let shown = drawn.centres.iter().find(|c| c.2 == 2).copied();
+        let Some((x, ..)) = shown else {
+            panic!("{:?}", drawn.hidden)
+        };
+        // the page centre is the middle of 0..200 mm, at 200 pt: x 150 mm is at 150 pt
+        assert!(x > 150.0, "{x}");
+    }
+
+    #[test]
+    fn each_view_looks_as_its_name_says() {
+        let front = [0.0, -1.0, 0.0];
+        // European projection: the left side's view shows the front on the right, the top's at
+        // the bottom of the page, the corner view from the front left shows the front facing right
+        assert!(dot(front, LEFT.right) > 0.0 && dot(LEFT.toward, [-1.0, 0.0, 0.0]) > 0.0);
+        assert!(dot(front, TOP.up) < 0.0 && TOP.toward[2] > 0.0);
+        assert!(dot(front, FRONT_LEFT.right) > 0.0 && dot(front, FRONT_LEFT.toward) > 0.0);
+        assert!(dot(front, BACK_RIGHT.toward) < 0.0);
+        for cam in [&FRONT_LEFT, &BACK_RIGHT, &FRONT, &LEFT, &TOP] {
+            // right × up points to the eye: no view is a mirror
+            let (r, u) = (cam.right, cam.up);
+            let eye = [
+                r[1] * u[2] - r[2] * u[1],
+                r[2] * u[0] - r[0] * u[2],
+                r[0] * u[1] - r[1] * u[0],
+            ];
+            assert!((dot(eye, cam.toward) - 1.0).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn feet_and_glass_are_not_drawn() {
+        let bbox = json!({"min": [0, 0, 0], "max": [1, 1, 1]});
+        let bodies = json!([{"name": "Cabinet Side L", "bbox": bbox}, {"name": "Cabinet Leg 1", "bbox": bbox},
+                            {"name": "Cabinet Door L glass", "bbox": bbox}, {"name": "Cabinet Top"}]);
+        let names: Vec<Value> = of(&bodies)
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|b| b["name"].clone())
+            .collect();
+        assert_eq!(names, [json!("Cabinet Side L")]);
     }
 }

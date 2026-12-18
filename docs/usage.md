@@ -1676,12 +1676,16 @@ top under the front (*Dessus*), each with its overall width, depth or height. Th
 éclatée*, draws the boards moved apart, the drawers pulled out of the front, each with its
 number in a disc: the row of the list it is on, in the tables' **N°** column (the cutting
 diagrams number the parts the same way), so equal parts share a number. A disc that would cover
-another moves aside on a short leader.
+another moves aside on a short leader. A disc goes on a part of its board that the boards in
+front of it leave in sight; a board wholly hidden in that view (a back behind a closed
+cabinet's other boards) is listed under the drawing, *Cachées par d'autres dans cette vue*,
+with its number, and its row is still in the list.
 
 The views draw each board as its box in the design: a board standing at an angle (an open door)
 is drawn as the box around it, square to the axes, and a board's cut-outs and holes are not
-drawn. Only the listed boards are drawn, not the hardware or the bodies the list leaves out. A
-list with no boards has no views.
+drawn. Only the boards and timber the list counts are drawn: not the feet, casters and glass,
+nor the bodies it leaves out or names at its head (hollow, no material). Two bodies of yours with the same name and other sizes each take the row of their own
+sizes. A list with no boards has no views.
 
 ### Part labels
 

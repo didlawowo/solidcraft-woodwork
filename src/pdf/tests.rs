@@ -452,8 +452,28 @@ fn the_furniture_drawn_and_numbered_before_the_list() {
     let found: Vec<Option<usize>> = words.iter().map(|w| at(w)).collect();
     assert!(found.iter().all(Option::is_some), "{found:?}");
     assert!(found[1] < found[4], "the views come first");
-    // one numbered disc per board
-    assert_eq!(String::from_utf8_lossy(&pdf).matches(" c B\n").count(), 3);
+    // one numbered disc per board, with its row's number
+    let text = String::from_utf8_lossy(&pdf);
+    assert_eq!(text.matches(" c B\n").count(), 3);
+    // the boards listed out of the rows' order still carry their own rows' numbers
+    let mut shuffled = with_views(3);
+    let views = shuffled["_views"].as_array().cloned().unwrap_or_default();
+    shuffled["_views"] = json!([views[2], views[0], views[1]]);
+    let discs = |pdf: &[u8]| -> Vec<String> {
+        let text = String::from_utf8_lossy(pdf).into_owned();
+        let page = text
+            .split("Vue \u{fffd}clat\u{fffd}e")
+            .nth(1)
+            .unwrap_or_default()
+            .to_string();
+        let mut nums: Vec<String> = (page.lines())
+            .filter(|l| l.starts_with("BT /F2 7.5 Tf"))
+            .filter_map(|l| Some(l.strip_suffix(") Tj ET")?.rsplit_once('(')?.1.to_string()))
+            .collect();
+        nums.sort();
+        nums
+    };
+    assert_eq!(discs(&render(&shuffled, "Kitchen", false)), ["1", "2", "3"]);
 }
 
 #[test]
