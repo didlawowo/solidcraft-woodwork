@@ -276,9 +276,11 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   and 18 mm high) is screwed to each side under each drawer, from 20 mm behind the front of the
   opening to the back, so the face of the carcass stays clean with an empty slot. The drawer's
   bottom is as wide as the opening less 1 mm of play a side and rests on the strips' tops, set as much
-  higher as the strip needs to clear what is below it (the box's top stays where it was), and the
+  higher as the strip needs to clear what is below it, and the
   box's sides stand 1 mm of play clear of each side, reaching up to just under the strip above:
-  the next drawer's strip is a kicker, so a drawer pulled out does not tip. The top drawer's
+  the next drawer's strip is a kicker, so a drawer pulled out does not tip. Each strip
+  above the lowest starts level with the top edge of the drawer front below it, so a
+  drawer comes out clear of the front above it. The top drawer's
   sides reach up to just under the top (or under the rail, with the doors above, when the
   drawers are at the bottom). **Strip thickness**
   (6 to 30 mm) and **Strip height** (10 to 60 mm) in Woodwork settings' Drawers set them for new

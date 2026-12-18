@@ -431,13 +431,24 @@ def test_strip_runners(approval):
     b = boxes(three[1])
     assert round(b["Cabinet Drawer 3 Left"][5], 3) == 720 - 18 - 1, b["Cabinet Drawer 3 Left"]
     assert round(b["Cabinet Drawer 2 Left"][5], 3) < 720 - 18 - 1, b["Cabinet Drawer 2 Left"]
+    # #444: a drawer pulled out clears the front above it: with overlay fronts each box ends
+    # under its own front's top edge, where the strip above it starts
+    for settings in ({"back": "none"}, {"fronts": "inset"}):
+        issue = designed(approval, {"slide_type": "strips", "false_back": 0, **settings}, [
+            plugin(approval, "cabinet", {"drawers": 4, "height": 800, "depth": 650, "top": "rails", "bottom": "rails"}), MEASURE])
+        b = boxes(issue[1])
+        for n in (1, 2, 3):
+            front, over = b[f"Cabinet Drawer {n} Front"], b[f"Cabinet Drawer {n + 1} Front"]
+            assert round(b[f"Cabinet Side L strip {n + 1}"][2] - front[5], 3) == 0, (n, b)
+            for part in ("Left", "Right", "Box front", "Box back"):
+                assert round(b[f"Cabinet Drawer {n} {part}"][5] - front[5], 3) == -1, (n, part, b)
+                assert b[f"Cabinet Drawer {n} {part}"][5] < over[2], (n, part, b)
 
 
 def test_an_integrated_front_with_finger_joints(approval):
     # #343: with an integrated front and finger joints the side runs forward through the
-    # front's depth, and its raised section (up to the strip above) would run into the front
-    # of the drawer above: the front's top edge cuts the side's front top corner off, so the
-    # raised section stays behind the front.
+    # front's depth, so it must not reach above its own front, into the front of the drawer
+    # above. The strip above starts at the front's top edge (#444), so it ends below it.
     results = designed(approval, {"slide_type": "strips", "drawer_front": "integrated",
                                   "drawer_joints": "finger"}, [
         plugin(approval, "cabinet", {"drawers": 2}), MEASURE,
@@ -445,11 +456,11 @@ def test_an_integrated_front_with_finger_joints(approval):
     b = boxes(results[1])
     side = b["Cabinet Drawer 1 Left"]
     front = b["Cabinet Drawer 1 Box front"]
-    # the side's front top corner is cut off, so its top face starts at the front's back face
-    # and not at the front's face: the raised section stays behind the front above it
+    # the side ends under its front's top edge and keeps its front top corner
+    assert round(side[5] - front[5], 3) == -1, (side, front)
     top = [f["centroid"] for f in results[2]["faces"] if abs(f["centroid"][2] - side[5]) < 0.01]
     assert len(top) == 1, top
-    assert abs(top[0][1] - (front[4] + side[4]) / 2) < 0.01, (top, side, front)
+    assert abs(top[0][1] - (side[1] + side[4]) / 2) < 0.01, (top, side, front)
     # the top drawer's side has no strip above it and reaches no higher than its own front,
     # so it keeps its front top corner
     upper = b["Cabinet Drawer 2 Left"]

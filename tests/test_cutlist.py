@@ -379,3 +379,13 @@ def test_the_users_own_side_bar_foot_and_drawer_box(approval):
         assert listed["left_out"] == [], listed["left_out"]
         assert "Drawer box" in listed["message"], listed["message"]
         assert "Hollow bodies" in listed["csv"], listed["csv"]
+
+
+def test_a_design_with_a_hundred_bodies_of_your_own_is_listed(approval):
+    # #441: the cut list's message names the bodies it left out, and the app stops a plugin whose
+    # log message passes 1024 bytes: 100 bodies with ordinary names did. The reply has them all.
+    names = [f"Laundry hardware {n}" for n in range(1, 101)]
+    blocks = [{"command": "solid.box", "params": {"length": "10 mm", "width": "10 mm", "height": "10 mm",
+               "corner": [2000 + 20 * n, 0, 0], "name": name, "body_name": name}} for n, name in enumerate(names)]
+    listed = cli([plugin(approval, "cabinet", {}), *blocks, plugin(approval, "cutlist")])[-1]["result"]
+    assert listed["boards"] > 0 and sorted(listed["left_out"]) == sorted(names), listed["left_out"]

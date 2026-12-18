@@ -537,11 +537,17 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
         t + BOX_CLEAR
     };
     let strip_h = size("strip_height", 18.0)?;
+    // How far a box's (or a sled's) bottom on strips stands over its front's lower edge (#444):
+    // the lowest over the board under it, the others level with the front below (`drawers`).
+    let strip_lift = |lowest: bool| {
+        let lift = if lowest { lift_mm } else { BOX_CLEAR - g };
+        lift + (strip_h - BOX_CLEAR).max(0.0)
+    };
     let sled_least = |lowest: bool| {
         let lip = 5.0;
         let least = match (grid, kind_of == "strips") {
             (true, _) => (lift_mm + box_t[1] + lip).max(sled_bottom + 2.0 * lip),
-            (_, true) => lift_mm + (strip_h - BOX_CLEAR).max(0.0) + sled_bottom,
+            (_, true) => strip_lift(lowest) + sled_bottom,
             _ => match lowest && !inset {
                 true => (t + 1.0 - g).max(lip) + sled_bottom + lip,
                 false => sled_bottom + 2.0 * lip,
@@ -812,24 +818,24 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // On strip runners each drawer but the top has the next drawer's strip above it as a
     // kicker, and its box's sides reach up to it (#285): room for them under the front.
     // a stack's box drawers only: a sled has no sides (its own check is below)
-    let box_low = match stack {
-        Some(s) => (s.iter().filter(|d| d["kind"] != "sled"))
-            .filter_map(|d| d["front"].as_f64())
+    let side_room = |i: usize, front: f64| front - strip_lift(i == 0) - play - box_t[1];
+    let lower = match stack {
+        Some(_) => (fronts.iter().zip(&sled).enumerate())
+            .filter(|(_, (_, sled))| !**sled)
+            .map(|(i, (front, _))| side_room(i, *front))
             .fold(f64::MAX, f64::min),
-        None => front_h,
+        None => side_room(0, front_h),
     };
-    let lower = box_low + g - strip[1] - play - box_t[1];
     // What the user can change: the strip height always, and the drawer front height when the
-    // drawers are with the doors (every front alike), or the cabinet's height when they are
-    // alone (their fronts share what is left of the top one's).
-    let lower_lever = match mixed {
+    // drawers are with the doors (every front alike) or a stack's (each its own), or the
+    // cabinet's height when they are alone (their fronts share what is left of the top one's).
+    let lower_lever = match mixed || stack.is_some() {
         true => "raise the drawer front height",
         false => "make the cabinet taller",
     };
     check(
         !strips
             || (drawers < 2.0 && stack.is_none())
-            || box_low == f64::MAX
             || lower >= MIN_BOX_SIDE,
         &format!(
             "the runner strips are too tall for the drawer boxes: less room under the next drawer's strip, {} short of the {} the box side needs, so lower the strip height or {lower_lever}",
@@ -844,7 +850,6 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     } else {
         t + BOX_CLEAR
     };
-    let rise = (strip[1] - BOX_CLEAR).max(0.0);
     // A grip edge at the bottom of the drawer fronts raises them, and their boxes with them
     // (#343): the room under the top is that much less.
     let grip = match (handles == "grip", handle_at == "bottom") {
@@ -854,7 +859,8 @@ pub fn read<'a>(kit: &Kit, p: &'a Value) -> Result<Input<'a>, String> {
     // The top drawer's box stands on the top drawer's front: from the drawers' lower edge
     // (`drawer_z`, at the top of the cabinet when they are over the doors), not from the
     // cabinet's bottom, or a cabinet with the drawers at the top would have too much room.
-    let base = drawer_z + (drawers - 1.0) * (front_h + g) + lift + rise + box_t[1] + grip;
+    let base =
+        drawer_z + (drawers - 1.0) * (front_h + g) + strip_lift(drawers < 2.0) + box_t[1] + grip;
     let over = match (mixed, drawers_top) {
         (true, false) => plinth + o + g + drawers * (drawer_h + g) - g / 2.0 - t / 2.0,
         _ => h - t,
