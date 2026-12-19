@@ -803,6 +803,10 @@ fn assemblies(boards: &[Board], names: &[&str]) -> Vec<Assembly> {
             continue;
         }
         let key = assembly_of(names.get(i).copied().unwrap_or_default());
+        // a board with no name is in no assembly
+        if key.0.is_empty() {
+            continue;
+        }
         match copies.iter_mut().find(|(k, _)| *k == key) {
             Some((_, members)) => members.push(i),
             None => copies.push((key, vec![i])),
@@ -1169,6 +1173,10 @@ mod tests {
             .map(|a| (a.name.as_str(), a.copies.len()))
             .collect();
         assert_eq!(summary, [("p-g1-…", 2), ("t-…", 1)]);
+        assert_eq!(
+            (found[0].boards.as_slice(), found[1].boards.as_slice()),
+            (&[0, 1, 2][..], &[6, 7, 8][..])
+        );
     }
 
     #[test]
