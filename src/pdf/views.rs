@@ -1890,9 +1890,12 @@ mod tests {
     #[test]
     fn a_drawer_drawn_pulled_out_is_pushed_back_flush() {
         let mut boards = caisson();
+        // a shelf above the drawer, behind its side's end: not in its way, so not a stop
+        boards.push(board([18.0, 150.0, 400.0], [582.0, 500.0, 418.0], false));
         boards.extend(pulled_drawer());
         let (shut, pushed) = pushed_in(&boards);
-        assert_eq!(shut[..5], caisson()[..]);
+        assert_eq!(shut[..6], boards[..6]);
+        let shut = [&shut[..5], &shut[6..]].concat();
         // the front meets the caisson's front edges, the side clear of the back
         assert!(close_to(shut[5].lo, [0.0, -19.0, 200.0]), "{:?}", shut[5]);
         assert!(close_to(shut[6].hi, [48.0, 400.0, 280.0]), "{:?}", shut[6]);
