@@ -22,6 +22,9 @@ struct Board {
     /// its row's table in the list (material and thickness, `super::groups`): its colour in
     /// the exploded view
     tint: Option<usize>,
+    /// a board at an angle (a door drawn open): the directions its box's x, y and z take, the
+    /// box `lo`..`hi` turned about its centre
+    axes: Option<[[f64; 3]; 3]>,
 }
 
 /// Where a view looks from: `toward` points from the model to the eye, `right` and `up` are the
@@ -172,12 +175,17 @@ fn boards(list: &Value) -> Vec<Board> {
             let num = number(name, lo, hi);
             let drawer = in_drawer(name);
             let tint = num.and_then(|n| tables.get(&n).copied());
+            let axes = (|| {
+                let a = b["axes"].as_array()?;
+                Some([point(a.first()?)?, point(a.get(1)?)?, point(a.get(2)?)?])
+            })();
             Some(Board {
                 lo,
                 hi,
                 num,
                 drawer,
                 tint,
+                axes,
             })
         })
         .collect()
@@ -219,7 +227,22 @@ fn exploded(boards: &[Board], factor: f64) -> Vec<Board> {
 }
 
 fn corners(b: &Board) -> [[f64; 3]; 8] {
-    std::array::from_fn(|k| [0, 1, 2].map(|i| if k >> i & 1 == 1 { b.hi[i] } else { b.lo[i] }))
+    std::array::from_fn(|k| {
+        turned(
+            b,
+            [0, 1, 2].map(|i| if k >> i & 1 == 1 { b.hi[i] } else { b.lo[i] }),
+        )
+    })
+}
+
+/// A point of `b`'s box where the board stands: turned about the box's centre for a board at
+/// an angle.
+fn turned(b: &Board, p: [f64; 3]) -> [f64; 3] {
+    let Some(axes) = b.axes else {
+        return p;
+    };
+    let c = [0, 1, 2].map(|i| (b.lo[i] + b.hi[i]) / 2.0);
+    [0, 1, 2].map(|j| c[j] + (0..3).map(|i| (p[i] - c[i]) * axes[i][j]).sum::<f64>())
 }
 
 /// The page box of `boards` seen by `cam`, unscaled: left, bottom, right, top.
@@ -409,7 +432,10 @@ fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64, tinted: bool) 
         let b = &boards[i];
         let mut own = Vec::new();
         for axis in 0..3 {
-            let side = cam.toward[axis];
+            let side = match b.axes {
+                Some(axes) => dot(axes[axis], cam.toward),
+                None => cam.toward[axis],
+            };
             if side.abs() < 1e-9 {
                 continue;
             }
@@ -421,7 +447,7 @@ fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64, tinted: bool) 
                 p[axis] = at;
                 p[u] = if a == 1 { b.hi[u] } else { b.lo[u] };
                 p[v] = if c == 1 { b.hi[v] } else { b.lo[v] };
-                page(p)
+                page(turned(b, p))
             });
             own.push(quad);
             let [r, g, bl] = match (tinted, b.tint) {
@@ -934,7 +960,14 @@ pub fn of(bodies: &Value) -> Value {
             let name = b["name"].as_str().unwrap_or("");
             !crate::fittings::is_foot(name) && !crate::fittings::is_glass(name)
         })
-        .map(|b| json!({"name": b["name"], "min": b["bbox"]["min"], "max": b["bbox"]["max"]}))
+        .map(|b| {
+            let mut view =
+                json!({"name": b["name"], "min": b["bbox"]["min"], "max": b["bbox"]["max"]});
+            if b["axes"].is_array() {
+                view["axes"] = b["axes"].clone();
+            }
+            view
+        })
         .collect::<Vec<_>>())
 }
 
@@ -950,6 +983,7 @@ mod tests {
             num,
             drawer,
             tint: None,
+            axes: None,
         }
     }
 

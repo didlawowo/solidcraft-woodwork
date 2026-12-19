@@ -809,6 +809,25 @@ fn cutting_diagrams(doc: &mut Doc, list: &Value) {
                     doc.text(x, cy - 2.7, 7.5, true, INK, &label);
                     let dx = x + width(&format!("{label}  "), 7.5) * 1.06;
                     doc.text(dx, cy - 2.7, 7.5, false, INK, &dims);
+                } else if w >= 22.0 && h >= lw.max(width(&dims, 8.0)) + 6.0 {
+                    // a tall narrow strip: its number and sizes read upwards, side by side
+                    let up = |x: f64, y: f64, size: f64, bold: bool, t: &str| {
+                        let font = if bold { 2 } else { 1 };
+                        let mut ops =
+                            format!("BT /F{font} {size} Tf {INK} g 0 1 -1 0 {x:.1} {y:.1} Tm (")
+                                .into_bytes();
+                        ops.extend(escaped(t));
+                        ops.extend(b") Tj ET\n");
+                        ops
+                    };
+                    let ops = [
+                        up(cx - 1.0, cy - lw / 2.0, 11.0, true, &label),
+                        up(cx + 9.0, cy - width(&dims, 8.0) / 2.0, 8.0, false, &dims),
+                    ]
+                    .concat();
+                    if let Some(page) = doc.pages.last_mut() {
+                        page.extend(ops);
+                    }
                 } else if h >= 7.0 && w >= width(&label, 6.5) * 1.06 + 2.0 {
                     let x = cx - width(&label, 6.5) * 1.06 / 2.0;
                     doc.text(x, cy - 2.2, 6.5, true, INK, &label);

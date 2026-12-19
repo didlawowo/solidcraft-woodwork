@@ -416,6 +416,7 @@ pub fn straighten(measure: &mut Value, name: &str, faces: &Value, edges: &Value)
     let centre = [0, 1, 2].map(|i| (min[i] + max[i]) / 2.0);
     // each direction on the axis nearest it, the most face first
     let mut sizes = [0.0; 3];
+    let mut axes = [[0.0; 3]; 3];
     let mut used = [false; 3];
     for (d, size) in &square {
         let axis = (0..3)
@@ -424,7 +425,12 @@ pub fn straighten(measure: &mut Value, name: &str, faces: &Value, edges: &Value)
             .unwrap_or(0);
         used[axis] = true;
         sizes[axis] = *size;
+        // pointing the axis' way
+        let sign = if d[axis] < 0.0 { -1.0 } else { 1.0 };
+        axes[axis] = d.map(|x| x * sign);
     }
+    // the box's axes as the body stands, for the views to draw it at its angle
+    body["axes"] = json!(axes);
     let min = [0, 1, 2].map(|i| centre[i] - sizes[i] / 2.0);
     let max = [0, 1, 2].map(|i| centre[i] + sizes[i] / 2.0);
     body["bbox"] = json!({"min": min, "max": max});
