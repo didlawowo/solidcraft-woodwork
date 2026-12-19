@@ -61,8 +61,8 @@ fn runner(length: f64) -> String {
         .iter()
         .rev()
         .find(|&&nl| f64::from(nl) <= length + 0.5);
-    let nl = fits.copied().unwrap_or(LENGTHS[0]);
-    format!("760H{nl}0S")
+    // Shorter than the shortest runner: no reference fits, the length is left to choose.
+    fits.map_or_else(|| "760H".to_string(), |nl| format!("760H{nl}0S"))
 }
 
 /// The length a slide item of `cutlist::hardware` names (`Drawer slide, full extension, 450
@@ -245,7 +245,7 @@ mod tests {
         assert_eq!(runner(452.0), "760H4500S");
         assert_eq!(runner(449.6), "760H4500S");
         assert_eq!(runner(449.0), "760H4200S");
-        assert_eq!(runner(200.0), "760H2700S");
+        assert_eq!(runner(200.0), "760H");
         assert_eq!(runner(900.0), "760H6000S");
     }
 }

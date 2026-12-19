@@ -712,6 +712,7 @@ fn blum_page(doc: &mut Doc, list: &Value) {
         "le configurateur Blum. Références à confirmer chez le revendeur.",
     ];
     for note in notes {
+        doc.room(13.0);
         doc.text(M, doc.y - 10.0, 9.0, false, GREY, note);
         doc.y -= 13.0;
     }
