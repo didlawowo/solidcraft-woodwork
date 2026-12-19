@@ -618,6 +618,8 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         doc.table(&hw_cols, &rows, true);
     }
 
+    blum_page(&mut doc, list);
+
     // Cost (#56): with prices given, even if none matches: the lines priced and those without.
     let lines = list["cost"]["lines"].as_array().unwrap_or(&none);
     if list["cost"]["given"] == true {
@@ -657,6 +659,62 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     doc.pages.splice(0..0, views::pages(list, title));
     doc.number(title);
     assemble(&doc.pages)
+}
+
+/// From a new page: what to order from Blum (`blum::purchase`), reference, product, quantity.
+fn blum_page(doc: &mut Doc, list: &Value) {
+    let none = vec![];
+    let lines = list["blum"].as_array().unwrap_or(&none);
+    if lines.is_empty() {
+        return;
+    }
+    doc.pages.push(Vec::new());
+    doc.y = H - M - 4.0;
+    doc.text(M, doc.y - 18.0, 18.0, true, INK, "Achats Blum");
+    doc.y -= 30.0;
+    let rows: Vec<Vec<String>> = (lines.iter())
+        .map(|l| {
+            let product = l["product"].as_str().unwrap_or("");
+            let reference = l["ref"].as_str().unwrap_or("");
+            let length = (reference.strip_prefix("760H"))
+                .and_then(|r| r.strip_suffix("0S"))
+                .map_or(String::new(), |nl| format!(", {nl} mm"));
+            let text = match l["kind"].as_str().unwrap_or("") {
+                "hinge" if product.ends_with("half overlay") => {
+                    "Charnière CLIP top BLUMOTION 110°, demi-applique".to_string()
+                }
+                "hinge" => "Charnière CLIP top BLUMOTION 110°, applique".to_string(),
+                "plate" => "Embase CLIP en croix 0 mm, à visser".to_string(),
+                "slide" => format!("Coulisses MOVENTO BLUMOTION S 40 kg{length}, la paire"),
+                "lock" => "Blocages MOVENTO gauche et droite, la paire".to_string(),
+                "lift" => "Relevage AVENTOS HK top, PF 420 à 1610, la paire".to_string(),
+                _ => product.to_string(),
+            };
+            let reference = match reference {
+                "760H" => "760H (longueur à choisir)".to_string(),
+                r => r.to_string(),
+            };
+            vec![String::new(), shown(&l["qty"]), reference, text]
+        })
+        .collect();
+    let cols = [
+        ("ACHETÉ", M + 4.0, false, false),
+        ("QTÉ", M + 62.0, true, false),
+        ("RÉFÉRENCE", M + 76.0, false, false),
+        ("DÉSIGNATION", M + 190.0, false, false),
+    ];
+    doc.table(&cols, &rows, true);
+    doc.y -= 10.0;
+    let notes = [
+        "Comptées d'après les pièces de la fiche et les noms des corps : charnière (boîtier et",
+        "embase comptent pour une), coulisse ou blum (gauche et droite pour une paire), aventos,",
+        "compas ou relevage. La force du relevage dépend du poids de la porte : la vérifier avec",
+        "le configurateur Blum. Références à confirmer chez le revendeur.",
+    ];
+    for note in notes {
+        doc.text(M, doc.y - 10.0, 9.0, false, GREY, note);
+        doc.y -= 13.0;
+    }
 }
 
 const OFFCUT: f64 = 0.78;
