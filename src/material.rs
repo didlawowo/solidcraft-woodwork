@@ -51,6 +51,10 @@ pub fn grained(material: &str) -> bool {
         "hdf",
         "mélamin",
         "melamin",
+        // a particleboard melamined on both faces (`Bilaminé`)
+        "bilamin",
+        // a hardboard, by its French brand name
+        "isorel",
         "agglo",
         "particle",
         "particul",

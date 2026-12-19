@@ -1425,6 +1425,8 @@ fn the_users_own_boards_are_listed_by_their_material() {
             && !crate::material::grained("Sheet metal")
             && !crate::material::grained("Inox brossé")
             && !crate::material::grained("HPL laminate")
+            && !crate::material::grained("Bilaminé blanc 8 mm")
+            && !crate::material::grained("Isorel 3 mm")
             && crate::material::grained("Laminated pine")
     );
 }
