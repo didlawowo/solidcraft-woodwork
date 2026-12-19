@@ -1412,8 +1412,10 @@ pub fn cutlist(
             // test) keeps to the sheets
             let (bt, bw) = (mm(*t), mm(*w));
             let bar_sized = !(bt <= 50.0 && bw >= 2.0 * bt) && bw <= 150.0 && mm(*l) >= 3.0 * bw;
+            // a bar in a material given a sheet size (`sheets`) is cut from those sheets
+            let in_sheets = sizes.iter().any(|(n, _)| *n == crate::cost::key(material));
             let timbered = material == crate::material::TIMBER.0
-                || (bar_sized && bars.contains(&name.as_str()));
+                || (bar_sized && bars.contains(&name.as_str()) && !in_sheets);
             let bought = match worktop(name) {
                 _ if timbered => Some(&mut timber),
                 true if !sheet => Some(&mut worktops),

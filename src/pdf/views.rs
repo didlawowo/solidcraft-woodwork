@@ -25,6 +25,8 @@ struct Board {
     /// a board at an angle (a door drawn open): the directions its box's x, y and z take, the
     /// box `lo`..`hi` turned about its centre
     axes: Option<[[f64; 3]; 3]>,
+    /// its place in the list's `_views`, whose name says which assembly it is in
+    view: usize,
 }
 
 /// Where a view looks from: `toward` points from the model to the eye, `right` and `up` are the
@@ -169,7 +171,8 @@ fn boards(list: &Value) -> Vec<Board> {
     let point =
         |v: &Value| -> Option<[f64; 3]> { Some([v[0].as_f64()?, v[1].as_f64()?, v[2].as_f64()?]) };
     (list["_views"].as_array().unwrap_or(&none).iter())
-        .filter_map(|b| {
+        .enumerate()
+        .filter_map(|(view, b)| {
             let (lo, hi) = (point(&b["min"])?, point(&b["max"])?);
             let name = b["name"].as_str().unwrap_or_default();
             let num = number(name, lo, hi);
@@ -186,6 +189,7 @@ fn boards(list: &Value) -> Vec<Board> {
                 drawer,
                 tint,
                 axes,
+                view,
             })
         })
         .collect()
@@ -790,6 +794,88 @@ fn crowds(boards: &[Board], anchors: &[(f64, f64, usize, usize)]) -> Vec<Vec<usi
     details
 }
 
+/// The most assemblies a detail page holds, and the most detail pages.
+const CELLS: usize = 6;
+const DETAIL_PAGES: usize = 2;
+/// The fewest numbered boards an assembly is drawn for in a detail.
+const ASSEMBLY_BOARDS: usize = 3;
+
+/// An assembly drawn in a detail: its name, its boards (one copy of it), every copy's boards (to
+/// frame them on the exploded view) and how many identical copies the design has.
+struct Assembly {
+    name: String,
+    boards: Vec<usize>,
+    copies: Vec<Vec<usize>>,
+}
+
+/// The assembly a board's `name` puts it in: its first word (`sechoir` for
+/// `sechoir-traverse-basse`), with the first later word that has a digit, which tells copies
+/// apart (`plateau` and `g1` for `plateau-g1-montant-g`).
+fn assembly_of(name: &str) -> (String, String) {
+    let mut words = name.split(['-', '_', ' ', '.']).filter(|w| !w.is_empty());
+    let first = words.next().unwrap_or_default().to_lowercase();
+    let copy = words.find(|w| w.chars().any(|c| c.is_ascii_digit()));
+    (first, copy.unwrap_or_default().to_string())
+}
+
+/// The assemblies the boards' names (`names`, by board) make, those of `ASSEMBLY_BOARDS` numbered
+/// boards or more and less than most of the design; identical copies (the same numbers) drawn
+/// once, the biggest first.
+fn assemblies(boards: &[Board], names: &[&str]) -> Vec<Assembly> {
+    let numbered = boards.iter().filter(|b| b.num.is_some()).count();
+    let mut copies: Vec<((String, String), Vec<usize>)> = Vec::new();
+    for (i, b) in boards.iter().enumerate() {
+        if b.num.is_none() {
+            continue;
+        }
+        let key = assembly_of(names.get(i).copied().unwrap_or_default());
+        // a board with no name is in no assembly
+        if key.0.is_empty() {
+            continue;
+        }
+        match copies.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, members)) => members.push(i),
+            None => copies.push((key, vec![i])),
+        }
+    }
+    let signature = |members: &[usize]| {
+        let mut nums: Vec<usize> = members.iter().filter_map(|&i| boards[i].num).collect();
+        nums.sort_unstable();
+        nums
+    };
+    let mut found: Vec<(Vec<usize>, Assembly)> = Vec::new();
+    for ((first, copy), members) in copies {
+        if members.len() < ASSEMBLY_BOARDS || 2 * members.len() > numbered {
+            continue;
+        }
+        let sign = signature(&members);
+        match found
+            .iter_mut()
+            .find(|(s, a)| *s == sign && a.name.starts_with(&first))
+        {
+            Some((_, a)) => a.copies.push(members),
+            None => {
+                let name = match copy.is_empty() {
+                    true => format!("{first}-…"),
+                    false => format!("{first}-{copy}-…"),
+                };
+                found.push((
+                    sign,
+                    Assembly {
+                        name,
+                        boards: members.clone(),
+                        copies: vec![members],
+                    },
+                ))
+            }
+        }
+    }
+    let mut found: Vec<Assembly> = found.into_iter().map(|(_, a)| a).collect();
+    found.sort_by_key(|a| std::cmp::Reverse(a.boards.len()));
+    found.truncate(CELLS * DETAIL_PAGES);
+    found
+}
+
 /// Under a drawing: the numbers of the boards hidden in it, but those shown or in a detail.
 fn hidden_list(ops: &mut Vec<u8>, drawn: &Drawn, shown_elsewhere: &[usize]) {
     let mut hidden = drawn.hidden.clone();
@@ -835,7 +921,17 @@ fn letter(k: usize) -> char {
 
 /// The exploded view, then a page for each detail: a crowd of small boards whose numbers would
 /// tread on each other, drawn again bigger and further apart, framed on the view with its letter.
-fn exploded_pages(boards: &[Board], title: &str, tables: &[String], first: usize) -> Vec<Vec<u8>> {
+fn exploded_pages(
+    boards: &[Board],
+    names: &[&str],
+    title: &str,
+    tables: &[String],
+    first: usize,
+) -> Vec<Vec<u8>> {
+    let groups = assemblies(boards, names);
+    if !groups.is_empty() {
+        return assembly_pages(boards, &groups, title, tables, first);
+    }
     let parts = exploded(boards, EXPLODE);
     let mut ops = Vec::new();
     head(
@@ -918,6 +1014,99 @@ fn exploded_pages(boards: &[Board], title: &str, tables: &[String], first: usize
     pages
 }
 
+/// The exploded view with the numbers of the boards outside the assemblies, then the detail
+/// pages: up to `CELLS` assemblies a page, each exploded on its own and numbered, with how many
+/// identical copies the design has.
+fn assembly_pages(
+    boards: &[Board],
+    groups: &[Assembly],
+    title: &str,
+    tables: &[String],
+    first: usize,
+) -> Vec<Vec<u8>> {
+    let parts = exploded(boards, EXPLODE);
+    let pages_needed = groups.len().div_ceil(CELLS);
+    let mut ops = Vec::new();
+    let detail_pages = match pages_needed {
+        1 => format!("page {}", first + 1),
+        n => format!("pages {} à {}", first + 1, first + n),
+    };
+    head(
+        &mut ops,
+        &format!("{title} — Vue éclatée"),
+        &format!(
+            "Chaque pièce porte le numéro de sa ligne dans la liste de débit (colonne N°) : les \
+             pièces identiques partagent le même. Les ensembles ({}) sont numérotés à part, \
+             {detail_pages}.",
+            (groups.iter())
+                .map(|g| g.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    );
+    let frame = exploded_frame(&mut ops, tables);
+    let scale = fit(bounds(&parts, &FRONT_LEFT), frame);
+    let drawn = draw(&parts, &FRONT_LEFT, frame, scale, true);
+    ops.extend(&drawn.ops);
+    let grouped = |i: usize| {
+        groups
+            .iter()
+            .flat_map(|g| g.copies.iter().flatten())
+            .any(|&d| d == i)
+    };
+    let anchors: Vec<(f64, f64, String)> = (drawn.centres.iter())
+        .filter(|c| !grouped(c.3))
+        .map(|c| (c.0, c.1, c.2.to_string()))
+        .collect();
+    let detailed: Vec<usize> = (groups.iter().flat_map(|g| g.copies.iter().flatten()))
+        .filter_map(|&i| parts[i].num)
+        .collect();
+    hidden_list(&mut ops, &drawn, &detailed);
+    bubbles(&mut ops, &anchors);
+    let mut pages = vec![ops];
+    for (p, chunk) in groups.chunks(CELLS).enumerate() {
+        let mut ops = Vec::new();
+        let page_title = match pages_needed {
+            1 => format!("{title} — Ensembles"),
+            _ => format!("{title} — Ensembles ({}/{pages_needed})", p + 1),
+        };
+        head(
+            &mut ops,
+            &page_title,
+            "Chaque ensemble éclaté seul, ses pièces numérotées comme dans la liste de débit. \
+             « × N » : l'ensemble revient N fois à l'identique dans le meuble.",
+        );
+        let area = exploded_frame(&mut ops, tables);
+        let (cols, rows) = (2usize, chunk.len().div_ceil(2).max(1));
+        let (cw, ch) = (area.2 / cols as f64, area.3 / rows as f64);
+        for (k, group) in chunk.iter().enumerate() {
+            let (c, r) = (k % cols, k / cols);
+            let cell = Frame(
+                area.0 + c as f64 * cw + 8.0,
+                area.1 + area.3 - (r + 1) as f64 * ch + 22.0,
+                cw - 16.0,
+                ch - 34.0,
+            );
+            let set: Vec<Board> = group.boards.iter().map(|&i| boards[i]).collect();
+            let set = exploded(&set, DETAIL_EXPLODE);
+            let scale = fit(bounds(&set, &FRONT_LEFT), cell);
+            let drawn = draw(&set, &FRONT_LEFT, cell, scale, true);
+            ops.extend(&drawn.ops);
+            let text = match group.copies.len() {
+                1 => group.name.clone(),
+                n => format!("{} × {n}", group.name),
+            };
+            caption(&mut ops, cell, &text);
+            let anchors: Vec<(f64, f64, String)> = (drawn.centres.iter())
+                .map(|c| (c.0, c.1, c.2.to_string()))
+                .collect();
+            bubbles(&mut ops, &anchors);
+        }
+        pages.push(ops);
+    }
+    pages
+}
+
 /// The view pages for `list`, none when it carries no boards to draw (`_views`).
 pub(crate) fn pages(list: &Value, title: &str) -> Vec<Vec<u8>> {
     let boards = boards(list);
@@ -945,7 +1134,19 @@ pub(crate) fn pages(list: &Value, title: &str) -> Vec<Vec<u8>> {
         })
         .collect();
     let mut pages = vec![overview(&boards, title, imperial)];
-    pages.extend(exploded_pages(&boards, title, &tables, 2));
+    let views = list["_views"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let names: Vec<&str> = (boards.iter())
+        .map(|b| {
+            views
+                .get(b.view)
+                .and_then(|v| v["name"].as_str())
+                .unwrap_or_default()
+        })
+        .collect();
+    pages.extend(exploded_pages(&boards, &names, title, &tables, 2));
     pages
 }
 
@@ -984,7 +1185,32 @@ mod tests {
             drawer,
             tint: None,
             axes: None,
+            view: 0,
         }
+    }
+
+    #[test]
+    fn identical_assemblies_are_drawn_once_with_their_count() {
+        let numbered = |n| Board {
+            num: Some(n),
+            ..board([0.0; 3], [1.0; 3], false)
+        };
+        let boards: Vec<Board> = [1, 2, 3, 1, 2, 3, 7, 8, 9, 4].map(numbered).to_vec();
+        let names = ["p-g1-a", "p-g1-b", "p-g1-c", "p-g2-a", "p-g2-b", "p-g2-c"];
+        let names: Vec<&str> = names
+            .into_iter()
+            .chain(["t-a", "t-b", "t-c", "cote"])
+            .collect();
+        let found = assemblies(&boards, &names);
+        let summary: Vec<(&str, usize)> = found
+            .iter()
+            .map(|a| (a.name.as_str(), a.copies.len()))
+            .collect();
+        assert_eq!(summary, [("p-g1-…", 2), ("t-…", 1)]);
+        assert_eq!(
+            (found[0].boards.as_slice(), found[1].boards.as_slice()),
+            (&[0, 1, 2][..], &[6, 7, 8][..])
+        );
     }
 
     #[test]
