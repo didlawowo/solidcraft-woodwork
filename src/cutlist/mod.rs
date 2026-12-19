@@ -1713,7 +1713,8 @@ Worktop stock,Thickness (mm),Length (mm),Count
     let manual_metres: Vec<Value> = (rough.iter())
         .map(|((material, t, w), m)| {
             json!({"material": material, "section": format!("{} x {} mm", mm(*t), mm(*w)),
-                   "thickness": shown(*t), "width": shown(*w), "metres": round(*m)})
+                   "thickness": shown(*t), "width": shown(*w), "metres": round(*m),
+                   "metres_with_waste": round(*m * 1.1)})
         })
         .collect();
     let unused_manual: Vec<&str> = (params["manual"].as_str().unwrap_or_default())

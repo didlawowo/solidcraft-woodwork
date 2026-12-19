@@ -615,7 +615,7 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         let metres = list["manual_metres"].as_array().unwrap_or(&none);
         let rows: Vec<Vec<String>> = (metres.iter())
             .map(|m| {
-                let with_waste = m["metres"].as_f64().unwrap_or(0.0) * 1.1;
+                let with_waste = m["metres_with_waste"].as_f64().unwrap_or(0.0);
                 vec![
                     fr::material(m["material"].as_str().unwrap_or("")),
                     format!(

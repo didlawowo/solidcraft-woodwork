@@ -1792,6 +1792,7 @@ fn a_part_cut_by_hand_is_listed_apart_with_its_rough_size() {
         (&json!(2), &json!(730.0), &json!(53.0))
     );
     assert_eq!(list["manual_metres"][0]["metres"], json!(0.73));
+    assert_eq!(list["manual_metres"][0]["metres_with_waste"], json!(0.8));
     assert_eq!(list["unused_manual"], json!(["Nothing"]));
     let laid: usize = (list["layouts"].as_array().unwrap().iter())
         .map(|l| l["parts"].as_array().unwrap().len())

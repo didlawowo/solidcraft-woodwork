@@ -1593,7 +1593,7 @@ glazed door's frame in oak. Their lines stay in the list, numbered in the views,
 PDF lists them apart, each with its number, its finished size and its rough size (the finished
 one plus **Length allowance**, 20 mm, and **Width and thickness allowance**, 3 mm, of the cut
 list settings), then the rough metres to plan per material and section, 10 % waste included
-(`manual`, `manual_metres` in the reply). A supplied part is not also cut by hand.
+(`manual`, and `manual_metres` with `metres` and `metres_with_waste` in the reply). A supplied part is not also cut by hand.
 **Reply** is for a script or an agent: `short` leaves out of the
 reply the CSV, the cutting layouts and the parts (`csv`, `layouts`, `parts`), which grow with the
 design and push the rest past what a reader shows; the sheets to buy, the warnings, the cost and
