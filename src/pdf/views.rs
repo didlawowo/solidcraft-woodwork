@@ -1667,6 +1667,20 @@ mod tests {
     }
 
     #[test]
+    fn a_board_with_no_clear_pose_is_set_square_where_it_stands() {
+        // Inside a solid block every closed pose goes through it.
+        let block = board([0.0, 0.0, 0.0], [600.0, 500.0, 700.0], false);
+        let shelf = ([100.0, 200.0, 300.0], [500.0, 300.0, 318.0]);
+        let tilted = opened(shelf.0, shelf.1, 0, 20.0, [300.0, 250.0, 309.0], 9);
+        let (shut, closed_nums, squared) = closed(&[block, tilted]);
+        let b = shut[1];
+        assert!(close_to(b.lo, shelf.0) && close_to(b.hi, shelf.1), "{b:?}");
+        assert_eq!(b.axes, None);
+        assert_eq!(squared, [Some(9)]);
+        assert!(closed_nums.is_empty());
+    }
+
+    #[test]
     fn a_frame_drawn_open_closes_in_one_piece() {
         let bars = [
             ([0.0, -38.0, 100.0], [38.0, 0.0, 600.0]),
