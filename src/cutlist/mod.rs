@@ -1103,7 +1103,7 @@ pub const SHEETS: [(&str, [f64; 2]); 4] = [
     ("3050x1530", [3050.0, 1530.0]),
 ];
 
-/// Sheet size by material until the settings say otherwise: the boards Chris buys, each material
+/// Sheet size by material until the settings say otherwise: the common sheets, each material
 /// on its own sheet (solid timber is cut by hand, `MANUAL`).
 pub const DEFAULT_SHEETS: &str =
     "Épicéa 3 plis = 2500x1250; Mélaminé blanc = 2800x2070; Medium décor chêne = 2800x2070; White melamine = 2800x2070";
