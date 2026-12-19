@@ -661,17 +661,15 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     assemble(&doc.pages)
 }
 
-/// From a new page: what to order from Blum (`blum::purchase`), reference, product, quantity.
+/// What to order from Blum (`blum::purchase`), reference, product, quantity.
 fn blum_page(doc: &mut Doc, list: &Value) {
     let none = vec![];
     let lines = list["blum"].as_array().unwrap_or(&none);
     if lines.is_empty() {
         return;
     }
-    doc.pages.push(Vec::new());
-    doc.y = H - M - 4.0;
-    doc.text(M, doc.y - 18.0, 18.0, true, INK, "Achats Blum");
-    doc.y -= 30.0;
+    // after the hardware, on the same page when it has room: a heading, not a page of its own
+    doc.heading("Achats Blum", "");
     let rows: Vec<Vec<String>> = (lines.iter())
         .map(|l| {
             let product = l["product"].as_str().unwrap_or("");
