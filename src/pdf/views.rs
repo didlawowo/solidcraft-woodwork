@@ -264,24 +264,42 @@ fn apart(boards: &[Board]) -> Vec<Board> {
         for (n, &a) in order.iter().enumerate() {
             for &b in &order[n + 1..] {
                 let (sa, sb) = (&spans[a], &spans[b]);
-                let outward = match side(b) > 0.0 {
-                    true => (sb.0[k] - sa.1[k]).abs() <= TOUCH,
-                    false => (sa.0[k] - sb.1[k]).abs() <= TOUCH,
+                let sign = side(b);
+                // along `sign`: a's face toward b, b's face toward a, how far each moves
+                let (face_a, face_b) = match sign > 0.0 {
+                    true => (sa.1[k], sb.0[k]),
+                    false => (-sa.0[k], -sb.1[k]),
+                };
+                let moves = |i: usize| {
+                    let away = match side(i) == sign {
+                        true => push[i][k],
+                        false => -push[i][k],
+                    };
+                    sign * (centre(&spans[i], k) - mid[k]) * APART + away
                 };
                 let beside = (0..3)
                     .filter(|&j| j != k)
                     .all(|j| sa.1[j].min(sb.1[j]) - sa.0[j].max(sb.0[j]) > 2.0);
-                if side(b) != 0.0 && outward && beside {
-                    let from = if side(a) == side(b) { push[a][k] } else { 0.0 };
+                if sign == 0.0 || !beside || face_b < face_a - TOUCH {
+                    continue;
+                }
+                // face to face, set apart; further out, kept clear of a as it moves
+                let extra = match face_b - face_a <= TOUCH {
                     // side by side, the nearer board hides the gap unless it is a share of
                     // their height
-                    let high = |s: &Span| s.1[2] - s.0[2];
-                    let hide = match k {
-                        2 => 0.0,
-                        _ => HIDE * high(sa).min(high(sb)),
-                    };
-                    push[b][k] = push[b][k].max(from + gap + hide);
-                }
+                    true => {
+                        let high = |s: &Span| s.1[2] - s.0[2];
+                        gap + if k == 2 {
+                            0.0
+                        } else {
+                            HIDE * high(sa).min(high(sb))
+                        }
+                    }
+                    false => 0.0,
+                };
+                let own = (centre(sb, k) - mid[k]).abs() * APART;
+                let need = face_a + moves(a) + extra - face_b - own;
+                push[b][k] = push[b][k].max(need);
             }
         }
     }
@@ -2071,6 +2089,23 @@ mod tests {
             moved[0]
         );
         assert!(moved[2].lo[1] - moved[1].hi[1] < 2.0 * (back.lo[1] - side.hi[1]));
+    }
+
+    #[test]
+    fn an_assembly_set_apart_puts_no_board_into_the_next() {
+        let b = |z: f64| Board {
+            lo: [0.0, 0.0, z],
+            hi: [600.0, 600.0, z + 20.0],
+            num: Some(1),
+            drawer: false,
+            tint: None,
+            axes: None,
+            view: 0,
+        };
+        let moved = apart(&[b(-20.0), b(130.0), b(150.0), b(180.0)]);
+        for w in moved.windows(2) {
+            assert!(w[1].lo[2] >= w[0].hi[2] - 1e-9, "{:?}", moved);
+        }
     }
 
     #[test]
