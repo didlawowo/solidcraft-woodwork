@@ -118,7 +118,10 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   along it, by -θ and -θ ± 90°, each pose slid by at most `SLIDE` (5 mm) along the turning plane
   when that clears it (`views::slid`), the pose that clears the square boards by 2 mm and sticks out
   least from their extent kept, ties within 1 mm to the smallest turn; a group turned about no
-  world axis, or with no pose, is set square about its centre), and page 1's note names them.
+  world axis, or with no pose, is set square about its centre), then pushes back the drawers
+  drawn pulled out (`views::pushed_in`: a group of touching boards other than the largest whose
+  front stands more than `PULLED`, 40 mm, in front of it, slid +Y until it meets a board
+  behind, never past the furniture's front), and page 1's note names them.
   It then draws the two pages that open the PDF: each board as its box, in a painter's order (a pair parted along one
   axis seen; two axes that disagree say nothing; else by depth, the seen face's in a flat
   view, the centre's in a corner view). A board's number is the row of `parts` that names it
