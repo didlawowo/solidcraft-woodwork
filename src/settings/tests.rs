@@ -857,4 +857,12 @@ fn a_cut_list_run_with_empty_sizes_or_prices_keeps_the_settings() {
     design("cutlist", &mut p, &stored);
     assert_eq!(p["sheets"], "Spruce = 2440x1220");
     assert_eq!(p["prices"], "Spruce 19 = 85");
+    // none stored: the default list, which the Settings dialog shows too
+    let mut p = json!({"sheets": ""});
+    design("cutlist", &mut p, &json!({}));
+    assert_eq!(p["sheets"], crate::cutlist::DEFAULT_SHEETS);
+    assert_eq!(
+        fields("settings-cutlist", &json!({}), &json!({}))["sheets"]["default"],
+        crate::cutlist::DEFAULT_SHEETS
+    );
 }

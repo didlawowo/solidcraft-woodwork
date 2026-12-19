@@ -1652,6 +1652,10 @@ doesn't matter, `×` and a decimal comma work too, and each side is 100 to 6000 
 materials keep the **Sheet size**. Each line of the sheets to buy carries its `size_mm`, and
 the PDF gives a material's sheet size beside its count when it differs. A size for a material
 none of the boards is in is told in the message (`unused_sheet_sizes`): mind the spelling.
+Until the settings say otherwise the field holds a ready list (`cutlist::DEFAULT_SHEETS`):
+`Épicéa 3 plis = 2500x1250; Mélaminé blanc = 2800x2070; Medium décor chêne = 2800x2070; White
+melamine = 2800x2070`, edited there as any other; that list names materials a design need not
+have, and is not told.
 
 Among Woodwork's own boards, one whose name contains `Worktop` in oak or another
 material that is not a sheet material is not sheet stock: it
