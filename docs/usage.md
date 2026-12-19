@@ -1708,8 +1708,12 @@ front, no thicker than 30 mm, wider and taller than 100 mm) with its number wher
 the component's whole name. Each of these pages opens with its nomenclature (N°, how many of
 its boards, their names, the row's length × width × thickness and material) and draws its
 boards as big as the page lets them, its scale written above them (*Échelle 1:14*). A component
-holding every numbered board is not an assembly. Without components, boards named alike
-(`plateau-g1-…`) make the assemblies, named after what their names share.
+holding all the numbered boards but two or fewer is the furniture itself (a cabinet the plugin
+built): its own components are then the assemblies. Once there are components, only they make
+assemblies, and every other board is in the carcass. Without components, boards named alike
+(`plateau-g1-…`) make the assemblies, named after what their names share. A long nomenclature
+runs on over pages (*(suite)*), and the drawing goes on a page of its own when the table leaves
+it too little room; with no board outside the assemblies, there is no *Châssis* page.
 
 The views draw each board as its box in the design, and a board's cut-outs and holes are not
 drawn. A board drawn open at an angle (a door, a flap, a drying rack's frame) is shown closed

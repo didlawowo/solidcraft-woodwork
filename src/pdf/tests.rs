@@ -675,3 +675,55 @@ fn the_carcass_the_fronts_and_each_component_get_a_page() {
     assert_eq!((1..=3).map(|n| discs(&drawer, n)).sum::<usize>(), 0);
     assert!(drawer.contains("(M\u{fffd}lamin\u{fffd} blanc)"));
 }
+
+#[test]
+fn a_long_nomenclature_runs_on_and_no_carcass_means_no_carcass_page() {
+    let mut list = list(1);
+    // forty different battens in a rack, three in a shelf: every board in an assembly
+    let rows: Vec<Value> = (0..43)
+        .map(|i| {
+            json!({"qty": 1, "length": 400.0 + i as f64, "width": 30.0, "thickness": 19.0,
+                   "material": "Spruce", "parts": [format!("Batten {i}")]})
+        })
+        .collect();
+    list["parts"] = json!(rows);
+    let views: Vec<Value> = (0..43)
+        .map(|i| {
+            let z = 40.0 * i as f64;
+            let component = if i < 40 { "Rack" } else { "Shelf" };
+            json!({"name": format!("Batten {i}"), "min": [0.0, 0.0, z],
+                   "max": [400.0 + i as f64, 30.0, z + 19.0], "component": [component]})
+        })
+        .collect();
+    list["_views"] = json!(views);
+    let pdf = render(&list, "Rack", false);
+    well_formed(&pdf);
+    let text = String::from_utf8_lossy(&pdf).into_owned();
+    assert!(!text.contains("Ch\u{fffd}ssis)"), "no carcass page");
+    assert!(
+        text.contains("(Rack \u{fffd} Rack \\(suite\\))"),
+        "the rack's table runs on"
+    );
+    assert!(text.contains("(Rack \u{fffd} Shelf)"));
+    // every batten's row is somewhere in the rack's table, each once
+    let rack = text
+        .split_once("(Rack \u{fffd} Rack)")
+        .map(|t| t.1)
+        .unwrap_or_default();
+    let rack = rack
+        .split_once("(Rack \u{fffd} Shelf)")
+        .map(|t| t.0)
+        .unwrap_or_default();
+    for i in 0..40 {
+        let row = format!("(Batten {i})");
+        assert_eq!(rack.matches(&row).count(), 1, "{row}");
+    }
+    // the table stays above the drawing: its rows over the foot's legend
+    for line in rack.lines().filter(|l| l.contains("(Batten ")) {
+        let before = line.split_once(" Td").map(|t| t.0).unwrap_or_default();
+        let y: f64 = (before.rsplit(' ').next())
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.0);
+        assert!(y > 60.0, "{line}");
+    }
+}
