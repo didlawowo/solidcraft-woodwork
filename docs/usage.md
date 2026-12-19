@@ -1581,6 +1581,12 @@ those names for this run only: a script or an agent passes the sheet sizes it bu
 (`Spruce 3-ply = 2500x1250`) without changing the settings. Given, a field replaces the whole
 of the settings' one: list every material, or every price, the run needs. Left empty, they keep
 the settings'.
+**Supplied by you** names the boards you make yourself or already have: a material
+(`Oak decor MDF`), a material and its thickness (`Oak decor MDF 19`) or a part's name, separated by
+`;`. Their lines stay in the list, numbered in the views, with the note *supplied by you, not
+bought*; they are not laid out on the sheets, nor counted in the sheets or timber to buy, nor in
+the cost. An entry that matches no board is named in the reply, as most likely misspelt. Like
+the fields above, given in the run it replaces the cut list settings' one.
 **Reply** is for a script or an agent: `short` leaves out of the
 reply the CSV, the cutting layouts and the parts (`csv`, `layouts`, `parts`), which grow with the
 design and push the rest past what a reader shows; the sheets to buy, the warnings, the cost and

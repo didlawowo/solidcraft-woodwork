@@ -1689,3 +1689,20 @@ fn a_board_under_the_default_name_is_named() {
         "{message}"
     );
 }
+
+#[test]
+fn a_supplied_material_is_listed_but_not_bought() {
+    let design = json!({"bodies": [
+        {"name": "Side", "material": "MDF", "bbox": {"min": [0, 0, 0], "max": [19, 400, 600]}},
+        {"name": "Door", "material": "Oak MDF", "bbox": {"min": [0, 0, 0], "max": [19, 400, 600]}},
+    ]});
+    let opts = json!({"supplied": "oak mdf 19; Shelf"});
+    let list = cutlist(&design, &BTreeMap::new(), false, &opts).unwrap();
+    let bought: Vec<&Value> = list["sheets"].as_array().unwrap().iter().collect();
+    assert_eq!((bought.len(), &bought[0]["material"]), (1, &json!("MDF")));
+    assert_eq!(
+        (list["supplied"].clone(), list["unused_supplied"].clone()),
+        (json!(["Door"]), json!(["Shelf"]))
+    );
+    assert_eq!(list["parts"].as_array().unwrap().len(), 2);
+}
