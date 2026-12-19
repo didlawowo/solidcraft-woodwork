@@ -555,5 +555,175 @@ fn a_crowd_of_small_boards_is_drawn_again_in_a_detail() {
             .count()
     };
     assert_eq!(discs(exploded), 0);
-    assert!(discs(detail.split("Liste de d").next().unwrap_or_default()) >= 8);
+    // one bubble a number, on the detail too
+    assert_eq!(
+        discs(detail.split("Liste de d").next().unwrap_or_default()),
+        1
+    );
+}
+
+#[test]
+fn the_carcass_the_fronts_and_each_component_get_a_page() {
+    let mut list = list(1);
+    let row = |name: &str, qty: usize, l: f64, w: f64, material: &str| {
+        json!({"qty": qty, "length": l, "width": w, "thickness": 19.0, "material": material,
+               "parts": [name]})
+    };
+    list["parts"] = json!([
+        row("Side", 2, 720.0, 560.0, "Birch plywood"),
+        row("Top", 2, 562.0, 560.0, "Birch plywood"),
+        row("Back", 1, 700.0, 562.0, "Birch plywood"),
+        row("Drawer side", 2, 500.0, 150.0, "White melamine"),
+        row("Drawer end", 2, 480.0, 150.0, "White melamine"),
+        row("Drawer front", 1, 596.0, 200.0, "White melamine"),
+    ]);
+    let body = |name: &str, lo: [f64; 3], hi: [f64; 3], component: Option<&str>| {
+        let mut b = json!({"name": name, "min": lo, "max": hi});
+        if let Some(c) = component {
+            b["component"] = json!([c]);
+        }
+        b
+    };
+    let drawer = Some("Tiroir du bas");
+    list["_views"] = json!([
+        body("Side", [0.0, 0.0, 0.0], [19.0, 560.0, 720.0], None),
+        body("Side", [581.0, 0.0, 0.0], [600.0, 560.0, 720.0], None),
+        body("Top", [19.0, 0.0, 701.0], [581.0, 560.0, 720.0], None),
+        body("Top", [19.0, 0.0, 0.0], [581.0, 560.0, 19.0], None),
+        body("Back", [19.0, 541.0, 19.0], [581.0, 560.0, 701.0], None),
+        body(
+            "Drawer side",
+            [40.0, 20.0, 40.0],
+            [59.0, 520.0, 190.0],
+            drawer
+        ),
+        body(
+            "Drawer side",
+            [541.0, 20.0, 40.0],
+            [560.0, 520.0, 190.0],
+            drawer
+        ),
+        body(
+            "Drawer end",
+            [59.0, 20.0, 40.0],
+            [541.0, 39.0, 190.0],
+            drawer
+        ),
+        body(
+            "Drawer end",
+            [59.0, 501.0, 40.0],
+            [541.0, 520.0, 190.0],
+            drawer
+        ),
+        body(
+            "Drawer front",
+            [2.0, -19.0, 20.0],
+            [598.0, 0.0, 220.0],
+            drawer
+        ),
+    ]);
+    let pdf = render(&list, "Kitchen", false);
+    well_formed(&pdf);
+    let text = String::from_utf8_lossy(&pdf).into_owned();
+    for title in [
+        "(Kitchen \u{fffd} Fa\u{fffd}ades)",
+        "(Kitchen \u{fffd} Ch\u{fffd}ssis)",
+        "(Kitchen \u{fffd} Tiroir du bas)",
+    ] {
+        assert!(text.contains(title), "{title}");
+    }
+    assert!(
+        !text.contains('\u{2026}') && !text.contains("\\205"),
+        "no cut names"
+    );
+    let page = |from: &str, to: &str| {
+        let rest = text.split_once(from).map(|t| t.1).unwrap_or_default();
+        rest.split_once(to).map(|t| t.0).unwrap_or(rest).to_string()
+    };
+    let discs = |page: &str, n: usize| {
+        page.lines()
+            .filter(|l| l.starts_with("BT /F2 7.5 Tf") && l.ends_with(&format!("({n}) Tj ET")))
+            .count()
+    };
+    // the fronts: the drawer's front alone, numbered where it is
+    let fronts = page("Fa\u{fffd}ades)", "Ch\u{fffd}ssis)");
+    assert_eq!(discs(&fronts, 6), 1);
+    assert_eq!((1..=5).map(|n| discs(&fronts, n)).sum::<usize>(), 0);
+    // the carcass: its own boards, one bubble a number, its nomenclature and its scale
+    let carcass = page("Ch\u{fffd}ssis)", "Tiroir du bas)");
+    assert_eq!(
+        (1..=3).map(|n| discs(&carcass, n)).collect::<Vec<_>>(),
+        [1, 1, 1]
+    );
+    assert_eq!((4..=6).map(|n| discs(&carcass, n)).sum::<usize>(), 0);
+    assert!(carcass.contains("(D\u{fffd}SIGNATION)"));
+    assert!(
+        carcass.contains("(562 \u{fffd} 560 \u{fffd} 19)"),
+        "the top's sizes"
+    );
+    assert!(carcass.contains("(\u{fffd}chelle 1:"), "its scale");
+    assert!(
+        carcass.contains("Tiroir du bas page 4"),
+        "where the assembly is"
+    );
+    // the drawer: its boards only, each number once, the list's material
+    let drawer = page("Tiroir du bas)", "Liste de d");
+    assert_eq!(
+        (4..=6).map(|n| discs(&drawer, n)).collect::<Vec<_>>(),
+        [1, 1, 1]
+    );
+    assert_eq!((1..=3).map(|n| discs(&drawer, n)).sum::<usize>(), 0);
+    assert!(drawer.contains("(M\u{fffd}lamin\u{fffd} blanc)"));
+}
+
+#[test]
+fn a_long_nomenclature_runs_on_and_no_carcass_means_no_carcass_page() {
+    let mut list = list(1);
+    // forty different battens in a rack, three in a shelf: every board in an assembly
+    let rows: Vec<Value> = (0..43)
+        .map(|i| {
+            json!({"qty": 1, "length": 400.0 + i as f64, "width": 30.0, "thickness": 19.0,
+                   "material": "Spruce", "parts": [format!("Batten {i}")]})
+        })
+        .collect();
+    list["parts"] = json!(rows);
+    let views: Vec<Value> = (0..43)
+        .map(|i| {
+            let z = 40.0 * i as f64;
+            let component = if i < 40 { "Rack" } else { "Shelf" };
+            json!({"name": format!("Batten {i}"), "min": [0.0, 0.0, z],
+                   "max": [400.0 + i as f64, 30.0, z + 19.0], "component": [component]})
+        })
+        .collect();
+    list["_views"] = json!(views);
+    let pdf = render(&list, "Rack", false);
+    well_formed(&pdf);
+    let text = String::from_utf8_lossy(&pdf).into_owned();
+    assert!(!text.contains("Ch\u{fffd}ssis)"), "no carcass page");
+    assert!(
+        text.contains("(Rack \u{fffd} Rack \\(suite\\))"),
+        "the rack's table runs on"
+    );
+    assert!(text.contains("(Rack \u{fffd} Shelf)"));
+    // every batten's row is somewhere in the rack's table, each once
+    let rack = text
+        .split_once("(Rack \u{fffd} Rack)")
+        .map(|t| t.1)
+        .unwrap_or_default();
+    let rack = rack
+        .split_once("(Rack \u{fffd} Shelf)")
+        .map(|t| t.0)
+        .unwrap_or_default();
+    for i in 0..40 {
+        let row = format!("(Batten {i})");
+        assert_eq!(rack.matches(&row).count(), 1, "{row}");
+    }
+    // the table stays above the drawing: its rows over the foot's legend
+    for line in rack.lines().filter(|l| l.contains("(Batten ")) {
+        let before = line.split_once(" Td").map(|t| t.0).unwrap_or_default();
+        let y: f64 = (before.rsplit(' ').next())
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.0);
+        assert!(y > 60.0, "{line}");
+    }
 }

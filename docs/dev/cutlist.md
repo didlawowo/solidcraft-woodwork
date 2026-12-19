@@ -134,7 +134,17 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   group of bubbles with more than `CROWDED` others within `NEAR` points, grown to the numbered
   boards inside its boxes in the design; at least `DETAIL_BOARDS` of them, up to `DETAILS`
   details. Its boards lose their bubbles on the exploded view, framed there, and are drawn on
-  a page after it, exploded among themselves by `DETAIL_EXPLODE`.
+  a page after it, exploded among themselves by `DETAIL_EXPLODE`. `views::one_each` keeps one
+  bubble per number on a drawing, the biggest board's. The entry asks `component.list` with
+  the bodies' names and `views::of` sets each view's `component`, the path of its components from
+  the top one down to the one holding it (`owners`); `assemblies` makes one assembly per
+  component of `ASSEMBLY_BOARDS` numbered boards or more that leaves at least as many outside
+  (one holding nearly all is the furniture: its own components are looked at), else falls back
+  to the names' prefixes.
+  With assemblies the pages are `fronts_page` (camera `FRONT`, the closed boards, bubbles on
+  the fronts only), then `assembly_pages`: the carcass and each assembly by `set_page`, its
+  nomenclature (`nomenclature_rows`, sizes and material from `parts`) above the drawing fitted
+  to the room left, and `scale_text`.
 - DXF (`dxf::holes`): `model.faces` answers in world coordinates, also for a moved cabinet, a
   door in its sub-component and an open door, so a board's own axes are taken from its flat
   faces (the biggest is the thickness), not from the bounding box. Face areas are of the
