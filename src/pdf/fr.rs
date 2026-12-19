@@ -137,6 +137,7 @@ pub(crate) fn note(text: &str) -> String {
             "rainuré pour les coulisses du tiroir",
         ),
         ("caster block", "cale de roulette"),
+        (crate::cutlist::SUPPLIED, "fourni par vous, hors achat"),
     ];
     let mut out = text.to_string();
     for (en, fr) in notes {
@@ -152,6 +153,7 @@ pub(crate) fn mark(text: &str) -> String {
         (crate::cutlist::GROOVED, "rainuré"),
         (crate::cutlist::FINGERED, "à entures"),
         ("caster block", "cale de roulette"),
+        (crate::cutlist::SUPPLIED, "hors achat"),
     ];
     let found: Vec<&str> = (words.iter())
         .filter(|(en, _)| text.contains(en))

@@ -225,6 +225,7 @@
             "file": { "type": "string", "title": "Save as", "description": "Saved in the folder approved at install.", "default": "", "maxLength": 80 },
             "sheets": { "type": "string", "title": "Sheet size by material", "description": "For this cut list only, in place of all those of the settings: name = length x width in mm, separated by ; e.g. Birch plywood = 2500x1250. Empty: the sizes of Cut list settings.", "default": "", "maxLength": 2000 },
             "prices": { "type": "string", "title": "Prices", "description": "For this cut list only, in place of all those of the settings: name = price, separated by ; e.g. Birch plywood 18 = 85. Empty: the prices of Cut list settings.", "default": "", "maxLength": 2000 },
+            "supplied": { "type": "string", "title": "Supplied by you", "description": "For this cut list only, in place of those of the settings: the materials (Oak decor MDF), materials and thickness (Oak decor MDF 19) or part names you make or already have, separated by ; . Listed and numbered, not laid out nor bought. Empty: those of Cut list settings.", "default": "", "maxLength": 2000 },
             "reply": { "type": "string", "title": "Reply", "description": "For a script or an agent: short, without the CSV, the cutting layouts or the parts list; the sheet counts, the warnings, the cost and the saved file stay.", "oneOf": [{"const": "full", "title": "Full"}, {"const": "short", "title": "Short"}], "default": "full" }
           }
         }
@@ -392,7 +393,8 @@
             "sheets": { "type": "string", "title": "Sheet size by material", "description": "A sheet size per material: name = length x width in mm; e.g. Birch plywood = 2500x1250; White melamine = 2800x2070. Other materials keep the sheet size.", "default": "", "maxLength": 2000 },
             "kerf": { "type": "number", "title": "Saw kerf (mm)", "description": "The saw blade's width.", "default": 4, "minimum": 0, "maximum": 10 },
             "trim": { "type": "number", "title": "Edge trim (mm)", "description": "Cut off each sheet edge first.", "default": 3, "minimum": 0, "maximum": 50 },
-            "prices": { "type": "string", "title": "Prices", "description": "Cost estimate: name = price; e.g. White melamine 18 = 42 (sheets by material and thickness).", "default": "", "maxLength": 2000 }
+            "prices": { "type": "string", "title": "Prices", "description": "Cost estimate: name = price; e.g. White melamine 18 = 42 (sheets by material and thickness).", "default": "", "maxLength": 2000 },
+            "supplied": { "type": "string", "title": "Supplied by you", "description": "The materials, materials and thickness or part names you make or already have, separated by ; e.g. Oak decor MDF. Listed and numbered, not laid out nor bought.", "default": "", "maxLength": 2000 }
           }
         }
       },
