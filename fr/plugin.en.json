@@ -1,7 +1,7 @@
 {
   "id": "woodwork",
   "name": "Woodwork",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Cabinets and furniture in sheet goods: carcass generator and cut list (sheet layouts, cutting diagrams).",
   "capabilities": ["commands@0.2", "dialog@0.1", "storage@0.1"],
   "updates": {"github": "didlawowo/solidcraft-woodwork"},
@@ -226,6 +226,7 @@
             "sheets": { "type": "string", "title": "Sheet size by material", "description": "For this cut list only, in place of all those of the settings: name = length x width in mm, separated by ; e.g. Birch plywood = 2500x1250. Empty: the sizes of Cut list settings.", "default": "", "maxLength": 2000 },
             "prices": { "type": "string", "title": "Prices", "description": "For this cut list only, in place of all those of the settings: name = price, separated by ; e.g. Birch plywood 18 = 85. Empty: the prices of Cut list settings.", "default": "", "maxLength": 2000 },
             "supplied": { "type": "string", "title": "Supplied by you", "description": "For this cut list only, in place of those of the settings: the materials (Oak decor MDF), materials and thickness (Oak decor MDF 19) or part names you make or already have, separated by ; . Listed and numbered, not laid out nor bought. Empty: those of Cut list settings.", "default": "", "maxLength": 2000 },
+            "manual": { "type": "string", "title": "Cut by hand", "description": "For this cut list only, in place of those of the settings: the materials, materials and thickness or part names you cut by hand from solid timber, separated by ; e.g. Oak or Door frame. Listed and numbered with their rough size on a page of their own, not laid out nor bought. Empty: those of Cut list settings.", "default": "", "maxLength": 2000 },
             "reply": { "type": "string", "title": "Reply", "description": "For a script or an agent: short, without the CSV, the cutting layouts or the parts list; the sheet counts, the warnings, the cost and the saved file stay.", "oneOf": [{"const": "full", "title": "Full"}, {"const": "short", "title": "Short"}], "default": "full" }
           }
         }
@@ -385,7 +386,7 @@
         "slots": [{ "kind": "menu", "name": "Cut list settings" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/settings.svg",
-          "required": ["banding", "cut_sizes", "sheet", "kerf", "trim"],
+          "required": ["banding", "cut_sizes", "sheet", "kerf", "trim", "manual_length", "manual_margin"],
           "properties": {
             "banding": { "type": "string", "title": "Edge banding", "description": "The cut list's edge strip: fronts all round, other boards in front.", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "none", "title": "None"}, {"const": "0.4", "title": "0.4 mm"}, {"const": "1", "title": "1 mm"}, {"const": "2", "title": "2 mm"}], "default": "keep" },
             "cut_sizes": { "type": "string", "title": "Cut list sizes", "description": "The size the cut list gives a banded part.", "oneOf": [{"const": "keep", "title": "Keep"}, {"const": "finished", "title": "Finished"}, {"const": "cut", "title": "Cut", "description": "Less the banding."}], "default": "keep", "x-solidcraft-visible-when": {"not": {"field": "banding", "eq": "none"}} },
@@ -394,7 +395,10 @@
             "kerf": { "type": "number", "title": "Saw kerf (mm)", "description": "The saw blade's width.", "default": 4, "minimum": 0, "maximum": 10 },
             "trim": { "type": "number", "title": "Edge trim (mm)", "description": "Cut off each sheet edge first.", "default": 3, "minimum": 0, "maximum": 50 },
             "prices": { "type": "string", "title": "Prices", "description": "Cost estimate: name = price; e.g. White melamine 18 = 42 (sheets by material and thickness).", "default": "", "maxLength": 2000 },
-            "supplied": { "type": "string", "title": "Supplied by you", "description": "The materials, materials and thickness or part names you make or already have, separated by ; e.g. Oak decor MDF. Listed and numbered, not laid out nor bought.", "default": "", "maxLength": 2000 }
+            "supplied": { "type": "string", "title": "Supplied by you", "description": "The materials, materials and thickness or part names you make or already have, separated by ; e.g. Oak decor MDF. Listed and numbered, not laid out nor bought.", "default": "", "maxLength": 2000 },
+            "manual": { "type": "string", "title": "Cut by hand", "description": "The materials, materials and thickness or part names you cut by hand from solid timber, separated by ; e.g. Oak. Listed and numbered with their rough size on a page of their own, not laid out nor bought.", "default": "", "maxLength": 2000 },
+            "manual_length": { "type": "number", "title": "Length allowance (mm)", "description": "Added to the finished length of a part cut by hand, for its rough size.", "default": 20, "minimum": 0, "maximum": 200 },
+            "manual_margin": { "type": "number", "title": "Width and thickness allowance (mm)", "description": "Added to the finished width and thickness of a part cut by hand, for planing.", "default": 3, "minimum": 0, "maximum": 20 }
           }
         }
       },

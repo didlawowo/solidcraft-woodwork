@@ -104,6 +104,11 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         // free text, `material; material thickness; part; ...` (`cutlist::supplied_keys`): the
         // boards the user makes or has, listed but not bought
         ("supplied", "", Choice(""), Cutlist),
+        // free text, the same: the boards the user cuts by hand from solid timber, listed apart
+        // with their rough size (`cutlist::MANUAL`), over the finished one by these
+        ("manual", "", Choice(""), Cutlist),
+        ("manual_length", "", Mm(20.0, 0.0, 200.0), Cutlist),
+        ("manual_margin", "", Mm(3.0, 0.0, 20.0), Cutlist),
         // No section's since #397 (General's material, the cut list's worktop fields): what an
         // older design stored still starts the Cabinet and Worktop dialogs (`worktop_fields`)
         // and fills a script's worktop.
@@ -814,6 +819,9 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "trim",
             "prices",
             "supplied",
+            "manual",
+            "manual_length",
+            "manual_margin",
         ],
     ),
     (

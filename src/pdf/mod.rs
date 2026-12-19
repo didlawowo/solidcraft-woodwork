@@ -572,6 +572,73 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         doc.table(&cols, &rows, true);
     }
 
+    // Cut by hand from solid timber: each row with its number, finished and rough sizes, then
+    // the rough metres per section to buy.
+    let manual = list["manual"].as_array().unwrap_or(&none);
+    if !manual.is_empty() {
+        let over = &list["manual_mm"];
+        let note = format!(
+            "(cote brute : +{} mm en longueur, +{} mm en largeur et en épaisseur)",
+            fr::num(&over[0]),
+            fr::num(&over[1])
+        );
+        doc.heading("Débit manuel, en bois massif", &note);
+        let size = |m: &Value, pre: &str| {
+            let v = |k: &str| fr::num(&m[format!("{pre}{k}").as_str()]);
+            format!("{} × {} × {}", v("length"), v("width"), v("thickness"))
+        };
+        let rows: Vec<Vec<String>> = (manual.iter())
+            .map(|m| {
+                let names = m["parts"].as_array().unwrap_or(&none);
+                let names: Vec<&str> = names.iter().filter_map(Value::as_str).collect();
+                vec![
+                    String::new(),
+                    fr::num(&m["row"]),
+                    fr::num(&m["qty"]),
+                    size(m, ""),
+                    size(m, "rough_"),
+                    fr::material(m["material"].as_str().unwrap_or("")),
+                    names.join(", "),
+                ]
+            })
+            .collect();
+        let cols = [
+            ("DÉBITÉ", M + 4.0, false, false),
+            ("N°", M + 54.0, true, true),
+            ("QTÉ", M + 80.0, true, false),
+            ("FINI", M + 90.0, false, false),
+            ("BRUT", M + 180.0, false, false),
+            ("MATÉRIAU", M + 270.0, false, false),
+            ("PIÈCES", M + 350.0, false, false),
+        ];
+        doc.table(&cols, &rows, true);
+        let metres = list["manual_metres"].as_array().unwrap_or(&none);
+        let rows: Vec<Vec<String>> = (metres.iter())
+            .map(|m| {
+                let with_waste = m["metres"].as_f64().unwrap_or(0.0) * 1.1;
+                vec![
+                    fr::material(m["material"].as_str().unwrap_or("")),
+                    format!(
+                        "{} × {} {units}",
+                        fr::num(&m["thickness"]),
+                        fr::num(&m["width"])
+                    ),
+                    format!("{with_waste:.2}").replace('.', ","),
+                ]
+            })
+            .collect();
+        doc.heading(
+            "Bois massif à prévoir",
+            "(sections brutes, chute de 10 % comprise)",
+        );
+        let cols = [
+            ("MATÉRIAU", M + 4.0, false, false),
+            ("SECTION (ÉP. × LARG.)", M + 120.0, false, false),
+            ("MÈTRES", M + 290.0, true, false),
+        ];
+        doc.table(&cols, &rows, false);
+    }
+
     let banding = list["banding"].as_array().unwrap_or(&none);
     if !banding.is_empty() {
         let note = format!(

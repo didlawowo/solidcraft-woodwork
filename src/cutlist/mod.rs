@@ -946,6 +946,10 @@ pub const FINGERED: &str = "finger jointed; size over the fingers";
 /// numbered, but not laid out on the sheets nor bought.
 pub const SUPPLIED: &str = "supplied by you, not bought";
 
+/// What the line of a board the user cuts by hand from solid timber says (`manual`): listed,
+/// numbered and given its rough size apart, not laid out on the sheets.
+pub const MANUAL: &str = "cut by hand from solid timber";
+
 /// The Supplied text as keys (`crate::cost::key`): materials (`Medium décor chêne`), materials
 /// with their thickness (`Medium décor chêne 19`) or part names, separated by `;` or new lines.
 pub fn supplied_keys(text: &str) -> Vec<String> {
@@ -1231,8 +1235,29 @@ pub fn cutlist(
         }
         found
     };
+    // The boards the user cuts by hand from solid timber (Cut by hand), keyed the same way,
+    // and the rough size over their finished one: along the length, then across.
+    let manual_keys = self::supplied_keys(params["manual"].as_str().unwrap_or_default());
+    let mut manual_used = vec![false; manual_keys.len()];
+    let mut is_manual = |name: &str, material: &str, thickness: f64| {
+        let keys = [
+            crate::cost::key(material),
+            crate::cost::key(&format!("{material} {thickness}")),
+            crate::cost::key(name),
+        ];
+        let mut found = false;
+        for (i, k) in manual_keys.iter().enumerate() {
+            if keys.contains(k) {
+                manual_used[i] = true;
+                found = true;
+            }
+        }
+        found
+    };
+    let over_length = millimetres("manual_length", 20.0, 200.0)?;
+    let over_width = millimetres("manual_margin", 3.0, 20.0)?;
     // A board's note: notched for the toe kick, grooved for runners, or both.
-    let noted = |name: &str, supplied: bool| {
+    let noted = |name: &str, supplied: bool, manual: bool| {
         let has = |key: &str| (params[key].as_array().into_iter().flatten()).any(|n| n == name);
         let notes = [
             (has("_notched"), NOTCHED),
@@ -1240,6 +1265,7 @@ pub fn cutlist(
             (has("_fingered"), FINGERED),
             (crate::base::is_block(name), "caster block"),
             (supplied, SUPPLIED),
+            (manual, MANUAL),
         ];
         let notes: Vec<&str> = notes.iter().filter(|n| n.0).map(|n| n.1).collect();
         notes.join("; ")
@@ -1341,6 +1367,8 @@ pub fn cutlist(
             corners.insert(name.clone(), [cl, cw]);
         }
         let supplied = is_supplied(&name, &material, mm(tenths[t]));
+        // a board the user supplies is not cut at all, by hand or otherwise
+        let manual = !supplied && is_manual(&name, &material, mm(tenths[t]));
         let key = (
             tenths[t],
             tenths[l],
@@ -1348,7 +1376,7 @@ pub fn cutlist(
             material,
             le,
             we,
-            noted(&name, supplied),
+            noted(&name, supplied, manual),
             grained,
         );
         rows.entry(key).or_default().push(name);
@@ -1381,6 +1409,8 @@ pub fn cutlist(
     let mut pieces: BTreeMap<(String, i64), Vec<Laid>> = BTreeMap::new(); // to lay out, the same
     let mut worktops = Vec::new();
     let mut timber = Vec::new();
+    let mut manual = Vec::new(); // the rows cut by hand, with their rough size
+    let mut rough: BTreeMap<(String, i64, i64), f64> = BTreeMap::new(); // their metres, per rough section
     let mut metres: BTreeMap<(String, i64, i64), f64> = BTreeMap::new(); // timber per material and section, in tenths of a mm
     let mut stock_pieces: BTreeMap<(String, i64), Vec<f64>> = BTreeMap::new(); // worktop lengths, mm
     let stock_depth = params["_stock_depth"].as_f64().unwrap_or(610.0);
@@ -1412,10 +1442,30 @@ pub fn cutlist(
         };
         let grain = *grain;
         let (row, one_m2) = (parts.len(), mm(*l) * mm(*w) / 1e6);
+        // cut by hand: its row and its rough size, over the finished one, apart from the sheets
+        if notch.contains(MANUAL) && !notch.contains(SUPPLIED) {
+            let over = |v: f64| (v * 10.0).round() as i64;
+            let (rl, rw, rt) = (
+                l + over(over_length),
+                w + over(over_width),
+                t + over(over_width),
+            );
+            manual.push(
+                json!({"row": row + 1, "qty": qty, "parts": names, "material": material,
+                               "length": shown(*l), "width": shown(*w), "thickness": shown(*t),
+                               "rough_length": shown(rl), "rough_width": shown(rw),
+                               "rough_thickness": shown(rt)}),
+            );
+            *rough.entry((material.clone(), rt, rw)).or_insert(0.0) += mm(rl) * qty as f64 / 1000.0;
+        }
         for name in names {
             // a board the user supplies is listed, not laid out nor bought
             if notch.contains(SUPPLIED) {
                 supplied_names.push(name.clone());
+                continue;
+            }
+            // cut by hand: listed apart (`manual`), not laid out nor bought to length
+            if notch.contains(MANUAL) {
                 continue;
             }
             // A worktop, or solid timber (a base's frame): bought to length. A worktop in a sheet
@@ -1659,6 +1709,21 @@ Worktop stock,Thickness (mm),Length (mm),Count
         .map(|(name, _)| name.as_str())
         .filter(|name| !materials.iter().any(|m| m == name))
         .collect();
+    // Cut by hand: the rough metres per material and section, and the entries matching no board
+    let manual_metres: Vec<Value> = (rough.iter())
+        .map(|((material, t, w), m)| {
+            json!({"material": material, "section": format!("{} x {} mm", mm(*t), mm(*w)),
+                   "thickness": shown(*t), "width": shown(*w), "metres": round(*m)})
+        })
+        .collect();
+    let unused_manual: Vec<&str> = (params["manual"].as_str().unwrap_or_default())
+        .split([';', '\n'])
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+        .zip(&manual_used)
+        .filter(|(_, used)| !**used)
+        .map(|(e, _)| e)
+        .collect();
     // Supplied entries that match no board: most likely a misspelt name
     let unused_supplied: Vec<&str> = (params["supplied"].as_str().unwrap_or_default())
         .split([';', '\n'])
@@ -1686,6 +1751,10 @@ Worktop stock,Thickness (mm),Length (mm),Count
         "no_material": no_material,
         "supplied": supplied_names,
         "unused_supplied": unused_supplied,
+        "manual": manual,
+        "manual_metres": manual_metres,
+        "manual_mm": [over_length, over_width],
+        "unused_manual": unused_manual,
         "unnamed": unnamed,
         "unused_sheet_sizes": unused,
         "worktops": worktops,
@@ -1736,6 +1805,23 @@ Worktop stock,Thickness (mm),Length (mm),Count
             "{} supplied by you, listed but not laid out nor bought: {}",
             plural(names.len(), "part", "parts"),
             crate::some_names(&names, 120)
+        ));
+    }
+    let by_hand: Vec<&str> = (manual.iter())
+        .flat_map(|m| m["parts"].as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .collect();
+    if !by_hand.is_empty() {
+        said.push(format!(
+            "{} cut by hand from solid timber, listed apart with their rough size: {}",
+            plural(by_hand.len(), "part", "parts"),
+            crate::some_names(&by_hand, 120)
+        ));
+    }
+    if !unused_manual.is_empty() {
+        said.push(format!(
+            "cut by hand entries matching no board: {}",
+            crate::some_names(&unused_manual, 80)
         ));
     }
     if !unused_supplied.is_empty() {
