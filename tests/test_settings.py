@@ -164,7 +164,7 @@ def test_apply_settings_to_picked(approval):
 
 
 def test_apply_settings_says_what_a_rebuild_would_lose(approval):
-    # #297: every cabinet is checked before any is built. B holds a body the user added, so an
+    # #297: every cabinet is checked before any is built (the refusal is shown in French). B holds a body the user added, so an
     # unticked run names it per cabinet and builds nothing; ticked, it builds and says what B
     # lost.
     body = {"command": "solid.box", "params": {"name": "Pad", "length": "10 mm", "width": "10 mm",
@@ -178,9 +178,9 @@ def test_apply_settings_says_what_a_rebuild_would_lose(approval):
     both = ["A Side L", "B Side L"]
     error = refused([*gave, plugin(approval, "rebuild", {"with": "made", "selection": both})])
     assert error.removeprefix("Woodwork: ") == (
-        "Apply settings would lose what Woodwork did not make: `B`: features `Pad`; bodies "
-        "`Body 7`. Tick Rebuild anyway to build them again without them, or move them out of "
-        "the cabinets first."), error
+        "Appliquer les réglages ferait perdre ce que Woodwork n'a pas fabriqué : `B`: features "
+        "`Pad`; bodies `Body 7`. Cocher Reconstruire quand même pour les reconstruire sans eux, "
+        "ou les déplacer hors des caissons d'abord."), error
     # that nothing was built before the refusal is asserted where the run can be seen:
     # src/tests.rs `apply_settings_checks_every_cabinet_before_it_builds_any` records the
     # commands and finds no `component.delete` (a refused CLI script stops, so this design
@@ -213,9 +213,9 @@ def test_apply_settings_checks_the_cabinets_a_base_rebuilds(approval):
     error = refused([*gave, select("A Side L"),
                      plugin(approval, "rebuild", {"with": "made", "selection": ["A Side L"]})])
     assert error.removeprefix("Woodwork: ") == (
-        "Apply settings would lose what Woodwork did not make: `B`: features `Fillet 1`. Tick "
-        "Rebuild anyway to build them again without them, or move them out of the cabinets "
-        "first."), error
+        "Appliquer les réglages ferait perdre ce que Woodwork n'a pas fabriqué : `B`: features "
+        "`Fillet 1`. Cocher Reconstruire quand même pour les reconstruire sans eux, ou les "
+        "déplacer hors des caissons d'abord."), error
     # ticked: the base rebuilds B, and the reply says what that lost
     results = cli([*gave, select("A Side L"),
                    plugin(approval, "rebuild", {"with": "made", "rebuild_anyway": True,
