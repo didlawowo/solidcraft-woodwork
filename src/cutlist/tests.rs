@@ -1584,6 +1584,19 @@ fn the_users_battens_are_bought_by_the_metre_of_their_material() {
         .as_str()
         .unwrap()
         .contains("\"Épicéa 3 plis\",15 x 15 mm,1.2\n"));
+    // given a sheet size, the material's battens are cut from its sheets, not bought by length
+    let sheets = json!({"sheets": "Épicéa 3 plis = 2500x1250"});
+    let options = json!({"_bars": ["Batten 1", "Batten 2", "Post"], "_theirs": ["Side", "Post"]});
+    let mut both = options.clone();
+    both.as_object_mut()
+        .unwrap()
+        .extend(sheets.as_object().unwrap().clone());
+    let list = cutlist(&design, &BTreeMap::new(), false, &both).unwrap();
+    assert_eq!(list["timber_metres"], json!([]));
+    assert_eq!(list["timber"], json!([]));
+    let laid =
+        (list["layouts"].as_array().unwrap().iter()).flat_map(|l| l["parts"].as_array().unwrap());
+    assert_eq!(laid.count(), 5, "the battens and the post on the sheets");
 }
 
 #[test]
