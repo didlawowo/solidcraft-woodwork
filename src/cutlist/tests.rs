@@ -1584,19 +1584,38 @@ fn the_users_battens_are_bought_by_the_metre_of_their_material() {
         .as_str()
         .unwrap()
         .contains("\"Épicéa 3 plis\",15 x 15 mm,1.2\n"));
-    // given a sheet size, the material's battens are cut from its sheets, not bought by length
+    // given a sheet size, a bar as thick as the sheets' boards is cut from them; the battens and
+    // the post, of no board's thickness, are still bought by length
+    let mut design = design;
+    design["bodies"]
+        .as_array_mut()
+        .unwrap()
+        .push(body("Rail", [19.0, 30.0, 600.0]));
     let sheets = json!({"sheets": "Épicéa 3 plis = 2500x1250"});
-    let options = json!({"_bars": ["Batten 1", "Batten 2", "Post"], "_theirs": ["Side", "Post"]});
+    let options =
+        json!({"_bars": ["Batten 1", "Batten 2", "Post", "Rail"], "_theirs": ["Side", "Post"]});
     let mut both = options.clone();
     both.as_object_mut()
         .unwrap()
         .extend(sheets.as_object().unwrap().clone());
     let list = cutlist(&design, &BTreeMap::new(), false, &both).unwrap();
-    assert_eq!(list["timber_metres"], json!([]));
-    assert_eq!(list["timber"], json!([]));
+    let sections: Vec<&Value> = (list["timber_metres"].as_array().unwrap().iter())
+        .map(|t| &t["section"])
+        .collect();
+    assert_eq!(sections, [&json!("15 x 15 mm"), &json!("40 x 40 mm")]);
+    assert!(
+        !list["timber"].to_string().contains("Rail"),
+        "{}",
+        list["timber"]
+    );
+    assert!(
+        list["layouts"].to_string().contains("Rail"),
+        "{}",
+        list["layouts"]
+    );
     let laid =
         (list["layouts"].as_array().unwrap().iter()).flat_map(|l| l["parts"].as_array().unwrap());
-    assert_eq!(laid.count(), 5, "the battens and the post on the sheets");
+    assert_eq!(laid.count(), 3, "the side, the flat post and the rail on the sheets");
 }
 
 #[test]

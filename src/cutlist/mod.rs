@@ -1278,6 +1278,19 @@ pub fn cutlist(
     let mut metres: BTreeMap<(String, i64, i64), f64> = BTreeMap::new(); // timber per material and section, in tenths of a mm
     let mut stock_pieces: BTreeMap<(String, i64), Vec<f64>> = BTreeMap::new(); // worktop lengths, mm
     let stock_depth = params["_stock_depth"].as_f64().unwrap_or(610.0);
+    // a bar's section: thin and narrow, and long for its width
+    let bar_sized = |t: i64, l: i64, w: i64| {
+        let (bt, bw) = (mm(t), mm(w));
+        !(bt <= 50.0 && bw >= 2.0 * bt) && bw <= 150.0 && mm(l) >= 3.0 * bw
+    };
+    // the materials and thicknesses the design has boards in: a bar of one of them can be cut
+    // from those boards' sheets, a bar of another thickness cannot
+    let boards: std::collections::BTreeSet<(String, i64)> = (rows.iter())
+        .filter(|((t, l, w, ..), names)| {
+            !bar_sized(*t, *l, *w) || names.iter().any(|n| !bars.contains(&n.as_str()))
+        })
+        .map(|((t, _, _, material, ..), _)| (material.clone(), *t))
+        .collect();
     for ((t, l, w, material, le, we, notch, grain), names) in &rows {
         let qty = names.len();
         let row_m2 = mm(*l) * mm(*w) * qty as f64 / 1e6;
@@ -1304,12 +1317,12 @@ pub fn cutlist(
             let sheet = crate::material::SHEETS.contains(&material.as_str());
             // a bar of the user's goes by its name; a board that shares it (by `kind_of`'s
             // test) keeps to the sheets
-            let (bt, bw) = (mm(*t), mm(*w));
-            let bar_sized = !(bt <= 50.0 && bw >= 2.0 * bt) && bw <= 150.0 && mm(*l) >= 3.0 * bw;
-            // a bar in a material given a sheet size (`sheets`) is cut from those sheets
-            let in_sheets = sizes.iter().any(|(n, _)| *n == crate::cost::key(material));
+            // a bar in a material given a sheet size (`sheets`) is cut from those sheets, when
+            // the design has boards of its thickness in it
+            let in_sheets = sizes.iter().any(|(n, _)| *n == crate::cost::key(material))
+                && boards.contains(&(material.clone(), *t));
             let timbered = material == crate::material::TIMBER.0
-                || (bar_sized && bars.contains(&name.as_str()) && !in_sheets);
+                || (bar_sized(*t, *l, *w) && bars.contains(&name.as_str()) && !in_sheets);
             let bought = match worktop(name) {
                 _ if timbered => Some(&mut timber),
                 true if !sheet => Some(&mut worktops),
