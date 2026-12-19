@@ -3,8 +3,9 @@
 //! its row in the list, so that the list reads against the drawing.
 //!
 //! The boards are drawn as their boxes in the design (`inspect.measure`'s `bbox`, world mm),
-//! filled and outlined, the farthest first so that the nearer ones hide them. A board standing
-//! at an angle (an open door) is drawn as the box around it, square to the axes.
+//! filled and outlined, the farthest first so that the nearer ones hide them. A board drawn at
+//! an angle (a door drawn open) is shown closed against the furniture (`closed`), and page 1
+//! says which.
 
 use super::{escaped, width, wrap, GREY, H, INK, M, W};
 use serde_json::{json, Value};
@@ -247,6 +248,226 @@ fn turned(b: &Board, p: [f64; 3]) -> [f64; 3] {
     };
     let c = [0, 1, 2].map(|i| (b.lo[i] + b.hi[i]) / 2.0);
     [0, 1, 2].map(|j| c[j] + (0..3).map(|i| (p[i] - c[i]) * axes[i][j]).sum::<f64>())
+}
+
+/// The world box round `b`'s corners where it stands.
+fn standing(b: &Board) -> Span {
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for p in corners(b) {
+        for i in 0..3 {
+            lo[i] = lo[i].min(p[i]);
+            hi[i] = hi[i].max(p[i]);
+        }
+    }
+    (lo, hi)
+}
+
+/// A world box: its least and greatest corners.
+type Span = ([f64; 3], [f64; 3]);
+
+/// Whether two boxes come within `gap` of each other on all three axes.
+fn near(a: Span, b: Span, gap: f64) -> bool {
+    (0..3).all(|i| a.0[i] - b.1[i] <= gap && b.0[i] - a.1[i] <= gap)
+}
+
+/// The boards with those drawn at an angle (a door drawn open) closed against the furniture,
+/// and the numbers of the boards it closed, and of those only set square where they stand;
+/// `None` for a board with no number.
+///
+/// Boards at an angle that share their axes and touch (within 2 mm) move as one group. A group
+/// turned about one world axis (its hinge) is turned back about one of its box's four edges
+/// along that axis, by its angle or by its angle and a quarter turn either way (a door open at
+/// 60 degrees reads as -30): of these twelve poses, the one that sticks out least from the
+/// square boards, without going through any of them by more than 2 mm, ties (1 mm) going to the
+/// smallest turn. A group turned about no world axis, or with no pose left, is set square about
+/// its centre where it stands. With no square board, or none at an angle, `boards` is kept.
+/// ponytail: the hinge edge is guessed from the box; an unusual fitting may close the wrong way,
+/// and the overview's note names the boards so that it shows.
+fn closed(boards: &[Board]) -> (Vec<Board>, Vec<Option<usize>>, Vec<Option<usize>>) {
+    let fixed: Vec<Board> = (boards.iter())
+        .filter(|b| b.axes.is_none())
+        .copied()
+        .collect();
+    let tilted: Vec<usize> = (0..boards.len())
+        .filter(|&i| boards[i].axes.is_some())
+        .collect();
+    let mut out = boards.to_vec();
+    let (mut shut, mut squared) = (Vec::new(), Vec::new());
+    if fixed.is_empty() || tilted.is_empty() {
+        return (out, shut, squared);
+    }
+    let same = |a: &Board, b: &Board| match (a.axes, b.axes) {
+        (Some(x), Some(y)) => (0..3).all(|k| dot(x[k], y[k]) > 0.999),
+        _ => false,
+    };
+    // the groups, joined as long as a board links two of them
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for &i in &tilted {
+        let (linked, rest): (Vec<_>, Vec<_>) = groups.into_iter().partition(|g| {
+            g.iter().any(|&j| {
+                same(&boards[i], &boards[j])
+                    && near(standing(&boards[i]), standing(&boards[j]), 2.0)
+            })
+        });
+        let mut joined: Vec<usize> = linked.into_iter().flatten().collect();
+        joined.push(i);
+        groups = rest;
+        groups.push(joined);
+    }
+    let (flo, fhi) = extent(&fixed);
+    let fixed_boxes: Vec<Span> = fixed.iter().map(|b| (b.lo, b.hi)).collect();
+    for group in groups {
+        let Some(axes) = boards[group[0]].axes else {
+            continue;
+        };
+        let points: Vec<[f64; 3]> = group.iter().flat_map(|&i| corners(&boards[i])).collect();
+        let hinge = (0..3).find(|&h| axes[h][h].abs() > 0.999);
+        let pose = hinge.and_then(|h| {
+            let (p, q) = ((h + 1) % 3, (h + 2) % 3);
+            let theta = axes[p][q].atan2(axes[p][p]);
+            let (u, v) = (axes[p], axes[q]);
+            let span = |d: [f64; 3]| {
+                let along = points.iter().map(|x| dot(*x, d));
+                [
+                    along.clone().fold(f64::INFINITY, f64::min),
+                    along.fold(f64::NEG_INFINITY, f64::max),
+                ]
+            };
+            let (su, sv) = (span(u), span(v));
+            let quarter = std::f64::consts::FRAC_PI_2;
+            // (overflow, turn, each board's box)
+            let mut poses: Vec<(f64, f64, Vec<Span>)> = Vec::new();
+            for a in su {
+                for b in sv {
+                    let pivot = [0, 1, 2].map(|i| a * u[i] + b * v[i]);
+                    for phi in [-theta, -theta + quarter, -theta - quarter] {
+                        let (sin, cos) = phi.sin_cos();
+                        let turn = |x: [f64; 3]| {
+                            let (dp, dq) = (x[p] - pivot[p], x[q] - pivot[q]);
+                            let mut y = x;
+                            y[p] = pivot[p] + cos * dp - sin * dq;
+                            y[q] = pivot[q] + sin * dp + cos * dq;
+                            y
+                        };
+                        let moved: Vec<Span> = (group.iter())
+                            .map(|&i| {
+                                let mut lo = [f64::INFINITY; 3];
+                                let mut hi = [f64::NEG_INFINITY; 3];
+                                for c in corners(&boards[i]).map(turn) {
+                                    for k in 0..3 {
+                                        lo[k] = lo[k].min(c[k]);
+                                        hi[k] = hi[k].max(c[k]);
+                                    }
+                                }
+                                (lo, hi)
+                            })
+                            .collect();
+                        let through = moved.iter().any(|m| {
+                            (fixed_boxes.iter()).any(|f| {
+                                (0..3).all(|k| m.1[k].min(f.1[k]) - m.0[k].max(f.0[k]) > 2.0)
+                            })
+                        });
+                        if through {
+                            continue;
+                        }
+                        let (glo, ghi) = moved.iter().fold(
+                            ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]),
+                            |(lo, hi), m| {
+                                (
+                                    [0, 1, 2].map(|k| lo[k].min(m.0[k])),
+                                    [0, 1, 2].map(|k| hi[k].max(m.1[k])),
+                                )
+                            },
+                        );
+                        let overflow: f64 = (0..3)
+                            .map(|k| (flo[k] - glo[k]).max(0.0) + (ghi[k] - fhi[k]).max(0.0))
+                            .sum();
+                        poses.push((overflow, phi.abs(), moved));
+                    }
+                }
+            }
+            let least = poses.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
+            (poses.into_iter())
+                .filter(|p| p.0 <= least + 1.0)
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|p| p.2)
+        });
+        match pose {
+            Some(moved) => {
+                for (&i, (lo, hi)) in group.iter().zip(moved) {
+                    out[i] = Board {
+                        lo,
+                        hi,
+                        axes: None,
+                        ..boards[i]
+                    };
+                    shut.push(boards[i].num);
+                }
+            }
+            None => {
+                // set square about the group's centre: its boards keep their places in it
+                let (glo, ghi) = points.iter().fold(
+                    ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]),
+                    |(lo, hi), x| {
+                        (
+                            [0, 1, 2].map(|k| lo[k].min(x[k])),
+                            [0, 1, 2].map(|k| hi[k].max(x[k])),
+                        )
+                    },
+                );
+                let g = [0, 1, 2].map(|k| (glo[k] + ghi[k]) / 2.0);
+                for &i in &group {
+                    let b = &boards[i];
+                    let c = [0, 1, 2].map(|k| (b.lo[k] + b.hi[k]) / 2.0 - g[k]);
+                    let centre = [0, 1, 2].map(|k| g[k] + dot(axes[k], c));
+                    let half = [0, 1, 2].map(|k| (b.hi[k] - b.lo[k]) / 2.0);
+                    out[i] = Board {
+                        lo: [0, 1, 2].map(|k| centre[k] - half[k]),
+                        hi: [0, 1, 2].map(|k| centre[k] + half[k]),
+                        axes: None,
+                        ..*b
+                    };
+                    squared.push(b.num);
+                }
+            }
+        }
+    }
+    (out, shut, squared)
+}
+
+/// The boards `nums` name for a note: `n° 12, 14`, with those with no number counted.
+fn numbered(nums: &[Option<usize>]) -> String {
+    let mut named: Vec<usize> = nums.iter().flatten().copied().collect();
+    named.sort_unstable();
+    named.dedup();
+    let unnamed = nums.iter().filter(|n| n.is_none()).count();
+    let mut said = Vec::new();
+    if !named.is_empty() {
+        let list: Vec<String> = named.iter().map(usize::to_string).collect();
+        said.push(format!("n° {}", list.join(", ")));
+    }
+    match unnamed {
+        0 => {}
+        1 => said.push("1 pièce sans numéro".to_string()),
+        n => said.push(format!("{n} pièces sans numéro")),
+    }
+    said.join(" et ")
+}
+
+/// What page 1 says of the boards `closed` moved: nothing when it moved none.
+fn closed_note(shut: &[Option<usize>], squared: &[Option<usize>]) -> String {
+    let mut note = String::new();
+    if !shut.is_empty() {
+        note += &format!(
+            " Pièces dessinées ouvertes, refermées pour les vues : {}.",
+            numbered(shut)
+        );
+    }
+    if !squared.is_empty() {
+        note += &format!(" Redressées sur place : {}.", numbered(squared));
+    }
+    note
 }
 
 /// The page box of `boards` seen by `cam`, unscaled: left, bottom, right, top.
@@ -578,7 +799,7 @@ fn caption(ops: &mut Vec<u8>, frame: Frame, text: &str) {
 
 /// Page 1: two corners above; below, drawn to one scale as a plan in European projection, the
 /// front, the left side on its right and the top under it, with the overall sizes.
-fn overview(boards: &[Board], title: &str, imperial: bool) -> Vec<u8> {
+fn overview(boards: &[Board], title: &str, imperial: bool, moved: &str) -> Vec<u8> {
     let (lo, hi) = extent(boards);
     let size = |i: usize| length(hi[i] - lo[i], imperial);
     let unit = if imperial { "" } else { " mm" };
@@ -588,7 +809,7 @@ fn overview(boards: &[Board], title: &str, imperial: bool) -> Vec<u8> {
         &format!("{title} — Vue d'ensemble"),
         &format!(
             "Hors tout : largeur {} × profondeur {} × hauteur {}{unit}. Les numéros des pièces sont \
-             sur la vue éclatée, page suivante.",
+             sur la vue éclatée, page suivante.{moved}",
             size(0),
             size(1),
             size(2)
@@ -1109,7 +1330,7 @@ fn assembly_pages(
 
 /// The view pages for `list`, none when it carries no boards to draw (`_views`).
 pub(crate) fn pages(list: &Value, title: &str) -> Vec<Vec<u8>> {
-    let boards = boards(list);
+    let (boards, shut, squared) = closed(&boards(list));
     if boards.is_empty() {
         return Vec::new();
     }
@@ -1133,7 +1354,8 @@ pub(crate) fn pages(list: &Value, title: &str) -> Vec<Vec<u8>> {
             }
         })
         .collect();
-    let mut pages = vec![overview(&boards, title, imperial)];
+    let moved = closed_note(&shut, &squared);
+    let mut pages = vec![overview(&boards, title, imperial, &moved)];
     let views = list["_views"]
         .as_array()
         .map(Vec::as_slice)
