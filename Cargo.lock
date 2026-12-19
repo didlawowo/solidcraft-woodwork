@@ -314,7 +314,7 @@ dependencies = [
 
 [[package]]
 name = "woodwork"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "serde_json",
  "wit-bindgen",
