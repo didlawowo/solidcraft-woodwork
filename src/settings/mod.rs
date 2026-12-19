@@ -101,6 +101,9 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("sheets", "", Choice(""), Cutlist),
         // free text, `name = price; ...` (`cost::prices`): a choice of no fixed values
         ("prices", "", Choice(""), Cutlist),
+        // free text, `material; material thickness; part; ...` (`cutlist::supplied_keys`): the
+        // boards the user makes or has, listed but not bought
+        ("supplied", "", Choice(""), Cutlist),
         // No section's since #397 (General's material, the cut list's worktop fields): what an
         // older design stored still starts the Cabinet and Worktop dialogs (`worktop_fields`)
         // and fills a script's worktop.
@@ -810,6 +813,7 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "kerf",
             "trim",
             "prices",
+            "supplied",
         ],
     ),
     (
