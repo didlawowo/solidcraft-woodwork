@@ -1697,7 +1697,8 @@ drawn. A board drawn open at an angle (a door, a flap, a drying rack's frame) is
 against the furniture: boards at the same angle that touch move as one piece, turned back about
 the edge of their box along the hinge, the way that sticks out least from the rest of the
 furniture without going through it (a pose that goes a few millimetres into it, as a hinge stile
-standing proud does, is slid off it, by 5 mm at most). Page 1 names them, *Pièces dessinées ouvertes, refermées
+standing proud does, is slid off it, by 5 mm at most; boards are compared by their boxes, so a
+board notched round another can be taken for going into it). Page 1 names them, *Pièces dessinées ouvertes, refermées
 pour les vues : n° …*. A board turned about no single axis is only set square where it stands,
 and named after *Redressées sur place*. Limits: a board open at exactly 90 degrees is square and
 stays where it is drawn; a board with no material is not measured at its angle and keeps the box
