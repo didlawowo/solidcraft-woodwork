@@ -636,8 +636,9 @@ pub fn reply(value: &mut Value) {
         Value::Object(map) => {
             for (key, val) in map.iter_mut() {
                 if TRANSLATED_KEYS.contains(&key.as_str()) {
-                    if let Some(s) = val.as_str() {
-                        *val = Value::String(text(s));
+                    match val.as_str() {
+                        Some(s) => *val = Value::String(text(s)),
+                        None => reply(val),
                     }
                 } else {
                     reply(val);
@@ -694,6 +695,18 @@ mod tests {
             text("Editing B: cabinets picked beside its board are added to it")
                 .ends_with("y sont ajoutés")
         );
+    }
+
+    /// Every named hole of a French template is one of its English template's.
+    #[test]
+    fn trous_nommes_coherents() {
+        for (english, french) in TEMPLATES {
+            let (_, names) = pieces(english);
+            let (_, holes) = pieces(french);
+            for hole in holes.iter().filter(|hole| !hole.is_empty()) {
+                assert!(names.contains(hole), "`{{{hole}}}` absent de {english}");
+            }
+        }
     }
 
     /// An exact translation is returned correctly.
