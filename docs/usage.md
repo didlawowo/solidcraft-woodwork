@@ -1697,7 +1697,19 @@ list (material and thickness), with a key under the drawing; the same colour mar
 table's heading in the list. Where small boards crowd, their numbers treading on each other
 (a drying rack's battens), the exploded view frames them with a letter instead, *Détail A,
 page 3*, and a page of its own draws them again bigger and further apart, with their numbers;
-up to three details, the biggest crowds first.
+up to three details, the biggest crowds first. A number has one disc per drawing, on the
+biggest of its boards there.
+
+When the design keeps its boards in components (a *Tiroirs*, a *Séchoir*, an *Étagère haute*
+placed in the furniture), each component of three numbered boards or more is an assembly. The
+views then run: *Façades*, the furniture closed and seen square on, each front (a board at the
+front, no thicker than 30 mm, wider and taller than 100 mm) with its number where it hangs;
+*Châssis*, the boards outside the assemblies alone, exploded; then a page per assembly, under
+the component's whole name. Each of these pages opens with its nomenclature (N°, how many of
+its boards, their names, the row's length × width × thickness and material) and draws its
+boards as big as the page lets them, its scale written above them (*Échelle 1:14*). A component
+holding every numbered board is not an assembly. Without components, boards named alike
+(`plateau-g1-…`) make the assemblies, named after what their names share.
 
 The views draw each board as its box in the design, and a board's cut-outs and holes are not
 drawn. A board drawn open at an angle (a door, a flap, a drying rack's frame) is shown closed
