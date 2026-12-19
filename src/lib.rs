@@ -3136,7 +3136,8 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let blobs: Vec<&str> = (stored["blobs"].as_array().into_iter().flatten())
                 .filter_map(|b| b["name"].as_str())
                 .collect();
-            let tree = run("component.list", json!({"compact": true}))?;
+            // with the bodies' names: the views draw each top component as an assembly
+            let tree = run("component.list", json!({"compact": true, "bodies": true}))?;
             let mut tops: Vec<&str> = (tree["components"].as_array().into_iter().flatten())
                 .filter_map(|c| c["name"].as_str())
                 .filter(|c| blobs.contains(&worktop::file(c).as_str()))
@@ -3171,7 +3172,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let pdf_file = cutlist::file_name(entry, params)?
                 .is_some_and(|name| name.to_lowercase().ends_with(".pdf"));
             if pdf_file && params["format"] != "labels" {
-                list["_views"] = pdf::views::of(&boards["bodies"]);
+                list["_views"] = pdf::views::of(&boards["bodies"], &tree);
             }
             list["hardware"] = cutlist::hardware(&ours, &local, &design);
             list["blum"] = blum::purchase(&list["hardware"], &measure, &their_bodies);

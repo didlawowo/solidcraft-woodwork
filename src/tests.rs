@@ -2893,7 +2893,7 @@ fn the_boards_boxes_go_into_the_pdf_and_never_into_the_reply() {
     let design = json!({"bodies": [{"name": "Side", "material": "Default",
         "bbox": {"min": [0, 0, 0], "max": [19.0, 560.0, 760.0]}}]});
     let mut list = cutlist::cutlist(&design, &Default::default(), false, &json!({})).unwrap();
-    list["_views"] = pdf::views::of(&design["bodies"]);
+    list["_views"] = pdf::views::of(&design["bodies"], &Value::Null);
     let written = std::cell::RefCell::new(Vec::new());
     let mut write = |_: &str, _: &str, data: &[u8]| {
         written.borrow_mut().push(data.to_vec());
