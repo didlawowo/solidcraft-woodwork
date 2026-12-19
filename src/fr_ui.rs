@@ -527,87 +527,83 @@ const TEMPLATES: &[(&str, &str)] = &[
 // Template matching
 // ---------------------------------------------------------------------------
 
-/// Extract a named hole value from a message by matching against a template.
-/// Returns `None` if the message doesn't match the template shape.
-fn extract_named(template: &str, message: &str) -> Option<Vec<(String, String)>> {
-    // Parse the template to find named holes {name}
-    let mut segments: Vec<&str> = Vec::new();
-    let mut holes: Vec<String> = Vec::new();
-    let mut chars = template.chars().peekable();
-    let mut current = String::new();
-
-    while let Some(c) = chars.next() {
-        if c == '{' {
-            if !current.is_empty() {
-                segments.push(Box::leak(current.clone().into_boxed_str()));
-                current.clear();
-            }
-            let mut name = String::new();
-            for c2 in chars.by_ref() {
-                if c2 == '}' {
-                    break;
-                }
-                name.push(c2);
-            }
-            holes.push(name);
-        } else {
-            current.push(c);
-        }
+/// A template cut at its holes: the fixed pieces (one more than the holes) and each hole's
+/// name, empty for `{}`. A `{` with no `}` is kept as text.
+fn pieces(template: &str) -> (Vec<&str>, Vec<&str>) {
+    let (mut fixed, mut names) = (Vec::new(), Vec::new());
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        let Some(close) = rest[open..].find('}') else {
+            break;
+        };
+        fixed.push(&rest[..open]);
+        names.push(&rest[open + 1..open + close]);
+        rest = &rest[open + close + 1..];
     }
-    if !current.is_empty() {
-        segments.push(Box::leak(current.into_boxed_str()));
+    fixed.push(rest);
+    (fixed, names)
+}
+
+/// The values of the template's holes in `message`, in order, or `None` when the fixed
+/// pieces are not all there. A hole takes the shortest text up to the next fixed piece.
+fn holes(fixed: &[&str], message: &str) -> Option<Vec<String>> {
+    let (first, last) = (fixed.first()?, fixed.last()?);
+    if fixed.len() == 1 {
+        return (message == *first).then(Vec::new);
     }
-
-    // Now match the message against the segments
-    let mut values = Vec::with_capacity(holes.len());
-    let mut remaining = message;
-
-    for (i, seg) in segments.iter().enumerate() {
-        if i == 0 {
-            // First segment must be a prefix
-            if !remaining.starts_with(seg) {
-                return None;
-            }
-            remaining = &remaining[seg.len()..];
-        } else if i == segments.len() - 1 {
-            // Last segment must be a suffix
-            if !remaining.ends_with(seg) {
-                return None;
-            }
-            let hole_value = &remaining[..remaining.len() - seg.len()];
-            values.push((holes[i - 1].clone(), hole_value.to_string()));
-            remaining = "";
-        } else {
-            // Middle segment: find it in remaining
-            let pos = remaining.find(seg)?;
-            let hole_value = &remaining[..pos];
-            values.push((holes[i - 1].clone(), hole_value.to_string()));
-            remaining = &remaining[pos + seg.len()..];
-        }
+    let mut rest = message.strip_prefix(first)?;
+    rest = rest.strip_suffix(last)?;
+    let mut values = Vec::new();
+    for piece in &fixed[1..fixed.len() - 1] {
+        let at = rest.find(piece)?;
+        values.push(rest[..at].to_string());
+        rest = &rest[at + piece.len()..];
     }
-
+    values.push(rest.to_string());
     Some(values)
 }
 
-/// Fill a French template with extracted named hole values.
-fn fill_named(template: &str, values: &[(String, String)]) -> String {
-    let mut result = template.to_string();
-    for (name, value) in values {
-        let placeholder = format!("{{{}}}", name);
-        result = result.replace(&placeholder, value);
+/// The French template with the English holes' values: a named hole by its name, the
+/// `{}` holes in the order they come in English.
+fn fill(french: &str, names: &[&str], values: &[String]) -> String {
+    let (fixed, holes) = pieces(french);
+    let mut unnamed = names
+        .iter()
+        .zip(values)
+        .filter(|(name, _)| name.is_empty())
+        .map(|(_, value)| value.as_str());
+    let mut out = String::new();
+    for (i, piece) in fixed.iter().enumerate() {
+        out.push_str(piece);
+        let Some(hole) = holes.get(i) else { continue };
+        let value = match hole.is_empty() {
+            true => unnamed.next(),
+            false => names
+                .iter()
+                .position(|name| name == hole)
+                .and_then(|at| values.get(at))
+                .map(String::as_str),
+        };
+        out.push_str(value.unwrap_or_default());
     }
-    result
+    out
 }
 
 /// Try to match a message against the template table. Returns `Some(french)`
 /// if the message matches a template, `None` otherwise.
 fn match_template(message: &str) -> Option<String> {
-    for (en_template, fr_template) in TEMPLATES {
-        if let Some(values) = extract_named(en_template, message) {
-            return Some(fill_named(fr_template, &values));
-        }
-    }
-    None
+    // The template with the most fixed text wins: `Editing {name}` would take any longer
+    // message that starts with `Editing `.
+    TEMPLATES
+        .iter()
+        .filter_map(|(english, french)| {
+            let (fixed, names) = pieces(english);
+            let values = holes(&fixed, message)?;
+            let weight: usize = fixed.iter().map(|piece| piece.len()).sum();
+            Some((weight, fill(french, &names, &values)))
+        })
+        .max_by_key(|(weight, _)| *weight)
+        .map(|(_, french)| french)
 }
 
 // ---------------------------------------------------------------------------
@@ -680,6 +676,24 @@ mod tests {
     fn chaine_inconnue_rendue_telle_quelle() {
         let inconnu = "This string has no French translation at all";
         assert_eq!(text(inconnu), inconnu);
+    }
+
+    /// Holes at the ends, several `{}`, and the longer template first.
+    #[test]
+    fn gabarits_trous() {
+        assert_eq!(text("Editing Buanderie"), "Modification de Buanderie");
+        assert_eq!(
+            text("Front height: 40 doesn't fit; 12 is left"),
+            "Hauteur de façade : 40 ne convient pas ; il reste 12"
+        );
+        assert_eq!(
+            text("`depth` must be a number"),
+            "`depth` doit être un nombre"
+        );
+        assert!(
+            text("Editing B: cabinets picked beside its board are added to it")
+                .ends_with("y sont ajoutés")
+        );
     }
 
     /// An exact translation is returned correctly.
