@@ -231,6 +231,97 @@ fn exploded(boards: &[Board], factor: f64) -> Vec<Board> {
         .collect()
 }
 
+/// How an assembly's page sets its boards apart: their centres this share further from its
+/// middle, so that it still reads as built, ...
+const APART: f64 = 0.2;
+/// ... and each board lying face to face with one nearer the middle this share of the
+/// assembly's size further out again, so that boards side by side (a drawer's front on its
+/// box, a tray on its battens) are told apart.
+const APART_GAP: f64 = 0.04;
+/// How near two faces lie (mm) to be face to face: a board drawn a little into the next (a
+/// front thickened over its drawer's box) still is.
+const TOUCH: f64 = 3.0;
+/// Seen from above, a board standing before another hides a gap narrower than this share of
+/// their height: boards side by side are set this much further apart.
+const HIDE: f64 = 0.6;
+
+/// `boards` set apart for an assembly's page (`APART`, `APART_GAP`), the drawers pulled out.
+fn apart(boards: &[Board]) -> Vec<Board> {
+    let (lo, hi) = extent(boards);
+    let mid = [0, 1, 2].map(|i| (lo[i] + hi[i]) / 2.0);
+    let size = (0..3).map(|i| hi[i] - lo[i]).fold(0.0, f64::max);
+    let gap = (size * APART_GAP).max(15.0);
+    let spans: Vec<Span> = boards.iter().map(standing).collect();
+    let centre = |s: &Span, k: usize| (s.0[k] + s.1[k]) / 2.0;
+    let mut push = vec![[0.0f64; 3]; boards.len()];
+    for k in 0..3 {
+        let side = |i: usize| (centre(&spans[i], k) - mid[k]).signum();
+        let mut order: Vec<usize> = (0..boards.len()).collect();
+        order.sort_by(|&a, &b| {
+            let far = |i: usize| (centre(&spans[i], k) - mid[k]).abs();
+            far(a).total_cmp(&far(b))
+        });
+        for (n, &a) in order.iter().enumerate() {
+            for &b in &order[n + 1..] {
+                let (sa, sb) = (&spans[a], &spans[b]);
+                let sign = side(b);
+                // along `sign`: a's face toward b, b's face toward a, how far each moves
+                let (face_a, face_b) = match sign > 0.0 {
+                    true => (sa.1[k], sb.0[k]),
+                    false => (-sa.0[k], -sb.1[k]),
+                };
+                let moves = |i: usize| {
+                    let away = match side(i) == sign {
+                        true => push[i][k],
+                        false => -push[i][k],
+                    };
+                    sign * (centre(&spans[i], k) - mid[k]) * APART + away
+                };
+                let beside = (0..3)
+                    .filter(|&j| j != k)
+                    .all(|j| sa.1[j].min(sb.1[j]) - sa.0[j].max(sb.0[j]) > 2.0);
+                if sign == 0.0 || !beside || face_b < face_a - TOUCH {
+                    continue;
+                }
+                // face to face, set apart; further out, kept clear of a as it moves
+                let extra = match face_b - face_a <= TOUCH {
+                    // side by side, the nearer board hides the gap unless it is a share of
+                    // their height
+                    true => {
+                        let high = |s: &Span| s.1[2] - s.0[2];
+                        gap + if k == 2 {
+                            0.0
+                        } else {
+                            HIDE * high(sa).min(high(sb))
+                        }
+                    }
+                    false => 0.0,
+                };
+                let own = (centre(sb, k) - mid[k]).abs() * APART;
+                let need = face_a + moves(a) + extra - face_b - own;
+                push[b][k] = push[b][k].max(need);
+            }
+        }
+    }
+    let out = hi[1] - lo[1];
+    (boards.iter().zip(&spans).zip(&push))
+        .map(|((b, s), p)| {
+            let mut shift = [0, 1, 2].map(|k| {
+                let off = centre(s, k) - mid[k];
+                off * APART + off.signum() * p[k]
+            });
+            if b.drawer {
+                shift[1] -= out;
+            }
+            Board {
+                lo: [0, 1, 2].map(|i| b.lo[i] + shift[i]),
+                hi: [0, 1, 2].map(|i| b.hi[i] + shift[i]),
+                ..*b
+            }
+        })
+        .collect()
+}
+
 fn corners(b: &Board) -> [[f64; 3]; 8] {
     std::array::from_fn(|k| {
         turned(
@@ -1565,7 +1656,7 @@ fn set_pages(
     tables: &[String],
     title: &str,
     note: &str,
-    explode: f64,
+    explode: fn(&[Board]) -> Vec<Board>,
 ) -> Vec<Vec<u8>> {
     if set.is_empty() {
         return Vec::new();
@@ -1611,7 +1702,7 @@ fn set_pages(
     exploded_frame(&mut ops, tables);
     frame.3 = (above - 30.0 - frame.1).max(40.0);
     let chosen: Vec<Board> = set.iter().map(|&i| boards[i]).collect();
-    let chosen = exploded(&chosen, explode);
+    let chosen = explode(&chosen);
     let scale = fit(bounds(&chosen, &FRONT_LEFT), frame);
     ops.extend(label(
         M,
@@ -1713,7 +1804,7 @@ fn assembly_pages(
                      débit.{copies}",
                     group.name
                 ),
-                DETAIL_EXPLODE,
+                apart,
             )
         })
         .collect();
@@ -1743,7 +1834,7 @@ fn assembly_pages(
             tables,
             &format!("{title} — Châssis"),
             &note,
-            EXPLODE,
+            |b| exploded(b, EXPLODE),
         );
         if carcass_pages.len() == count {
             break;
@@ -1973,6 +2064,48 @@ mod tests {
             .map(|a| (a.name.as_str(), a.boards.as_slice()))
             .collect();
         assert_eq!(summary, [("Drawer 1", &[4, 5, 6][..])]);
+    }
+
+    #[test]
+    fn an_assembly_sets_a_front_clear_of_its_box_but_keeps_close() {
+        let b = |lo, hi| Board {
+            lo,
+            hi,
+            num: Some(1),
+            drawer: false,
+            tint: None,
+            axes: None,
+            view: 0,
+        };
+        let (front, side) = (
+            b([0.0, 0.0, 0.0], [600.0, 19.0, 200.0]),
+            b([0.0, 19.0, 0.0], [600.0, 38.0, 150.0]),
+        );
+        let back = b([0.0, 400.0, 0.0], [600.0, 419.0, 150.0]);
+        let moved = apart(&[front, side, back]);
+        assert!(
+            moved[1].lo[1] - moved[0].hi[1] > 0.6 * 150.0,
+            "{:?}",
+            moved[0]
+        );
+        assert!(moved[2].lo[1] - moved[1].hi[1] < 2.0 * (back.lo[1] - side.hi[1]));
+    }
+
+    #[test]
+    fn an_assembly_set_apart_puts_no_board_into_the_next() {
+        let b = |z: f64| Board {
+            lo: [0.0, 0.0, z],
+            hi: [600.0, 600.0, z + 20.0],
+            num: Some(1),
+            drawer: false,
+            tint: None,
+            axes: None,
+            view: 0,
+        };
+        let moved = apart(&[b(-20.0), b(130.0), b(150.0), b(180.0)]);
+        for w in moved.windows(2) {
+            assert!(w[1].lo[2] >= w[0].hi[2] - 1e-9, "{:?}", moved);
+        }
     }
 
     #[test]
