@@ -266,6 +266,60 @@ fn standing(b: &Board) -> Span {
 /// A world box: its least and greatest corners.
 type Span = ([f64; 3], [f64; 3]);
 
+/// How far a closed group may be slid off the boards it would go into: a frame's hinge stile or
+/// a door's cup can stand a few millimetres proud of the rest, so that the pose about its box's
+/// edge goes into the shelves it closes against.
+const SLIDE: f64 = 5.0;
+
+/// The boxes `moved`, or slid by the least amount (at most `SLIDE`) along one of the axes of
+/// `plane` so that none goes more than 2 mm into a box of `fixed` on all three axes; `None`
+/// when no such slide clears them.
+fn slid(moved: &[Span], fixed: &[Span], plane: [usize; 2]) -> Option<Vec<Span>> {
+    let into = |boxes: &[Span]| -> Vec<(Span, Span)> {
+        let mut hits = Vec::new();
+        for m in boxes {
+            for f in fixed {
+                if (0..3).all(|k| m.1[k].min(f.1[k]) - m.0[k].max(f.0[k]) > 2.0) {
+                    hits.push((*m, *f));
+                }
+            }
+        }
+        hits
+    };
+    let hits = into(moved);
+    if hits.is_empty() {
+        return Some(moved.to_vec());
+    }
+    let mut best: Option<(f64, Vec<Span>)> = None;
+    for k in plane {
+        for sign in [1.0, -1.0] {
+            let need = (hits.iter())
+                .map(|(m, f)| {
+                    if sign > 0.0 {
+                        f.1[k] - m.0[k]
+                    } else {
+                        m.1[k] - f.0[k]
+                    }
+                })
+                .fold(0.0, f64::max);
+            if need > SLIDE || best.as_ref().is_some_and(|b| b.0 <= need) {
+                continue;
+            }
+            let shifted: Vec<Span> = (moved.iter())
+                .map(|&(mut lo, mut hi)| {
+                    lo[k] += sign * need;
+                    hi[k] += sign * need;
+                    (lo, hi)
+                })
+                .collect();
+            if into(&shifted).is_empty() {
+                best = Some((need, shifted));
+            }
+        }
+    }
+    best.map(|b| b.1)
+}
+
 /// Whether two boxes come within `gap` of each other on all three axes.
 fn near(a: Span, b: Span, gap: f64) -> bool {
     (0..3).all(|i| a.0[i] - b.1[i] <= gap && b.0[i] - a.1[i] <= gap)
@@ -280,7 +334,8 @@ fn near(a: Span, b: Span, gap: f64) -> bool {
 /// along that axis, by its angle or by its angle and a quarter turn either way (a door open at
 /// 60 degrees reads as -30): of these twelve poses, the one that sticks out least from the
 /// square boards, without going through any of them by more than 2 mm, ties (1 mm) going to the
-/// smallest turn. A group turned about no world axis, or with no pose left, is set square about
+/// smallest turn. A pose that goes into a square board by at most `SLIDE` is first slid off it.
+/// A group turned about no world axis, or with no pose left, is set square about
 /// its centre where it stands. With no square board, or none at an angle, `boards` is kept.
 /// ponytail: the hinge edge is guessed from the box; an unusual fitting may close the wrong way,
 /// and the overview's note names the boards so that it shows.
@@ -363,14 +418,9 @@ fn closed(boards: &[Board]) -> (Vec<Board>, Vec<Option<usize>>, Vec<Option<usize
                                 (lo, hi)
                             })
                             .collect();
-                        let through = moved.iter().any(|m| {
-                            (fixed_boxes.iter()).any(|f| {
-                                (0..3).all(|k| m.1[k].min(f.1[k]) - m.0[k].max(f.0[k]) > 2.0)
-                            })
-                        });
-                        if through {
+                        let Some(moved) = slid(&moved, &fixed_boxes, [p, q]) else {
                             continue;
-                        }
+                        };
                         let (glo, ghi) = moved.iter().fold(
                             ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]),
                             |(lo, hi), m| {
@@ -436,6 +486,74 @@ fn closed(boards: &[Board]) -> (Vec<Board>, Vec<Option<usize>>, Vec<Option<usize
     (out, shut, squared)
 }
 
+/// How far a group of boards must stand in front of the furniture to be a drawer drawn pulled
+/// out: more than a front's thickness, a plinth's or a worktop's overhang.
+const PULLED: f64 = 40.0;
+
+/// The boards with the drawers drawn pulled out pushed back in, and the numbers of the boards
+/// pushed; `None` for a board with no number.
+///
+/// The boards fall into groups of boards that touch (within 2 mm); the group with the most
+/// boards is the furniture. Another group whose front stands more than `PULLED` in front of the
+/// furniture's (toward -Y) is pushed back (+Y) until it meets a board behind it, never further
+/// than the furniture's front.
+fn pushed_in(boards: &[Board]) -> (Vec<Board>, Vec<Option<usize>>) {
+    let mut out = boards.to_vec();
+    let mut pushed = Vec::new();
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for i in 0..boards.len() {
+        let (linked, rest): (Vec<_>, Vec<_>) = groups.into_iter().partition(|g| {
+            (g.iter()).any(|&j| {
+                near(
+                    (boards[i].lo, boards[i].hi),
+                    (boards[j].lo, boards[j].hi),
+                    2.0,
+                )
+            })
+        });
+        let mut joined: Vec<usize> = linked.into_iter().flatten().collect();
+        joined.push(i);
+        groups = rest;
+        groups.push(joined);
+    }
+    let Some(main) = (0..groups.len()).max_by_key(|&g| groups[g].len()) else {
+        return (out, pushed);
+    };
+    let front = |g: &[usize]| {
+        g.iter()
+            .map(|&i| boards[i].lo[1])
+            .fold(f64::INFINITY, f64::min)
+    };
+    let furniture = front(&groups[main]);
+    for (g, group) in groups.iter().enumerate() {
+        let ahead = furniture - front(group);
+        if g == main || ahead <= PULLED {
+            continue;
+        }
+        let mut push = ahead;
+        for &i in group {
+            let b = &boards[i];
+            for (j, f) in boards.iter().enumerate() {
+                let facing = [0, 2]
+                    .iter()
+                    .all(|&k| b.hi[k].min(f.hi[k]) - b.lo[k].max(f.lo[k]) > 2.0);
+                if !group.contains(&j) && facing && f.lo[1] >= b.hi[1] - 2.0 {
+                    push = push.min(f.lo[1] - b.hi[1]);
+                }
+            }
+        }
+        if push <= 2.0 {
+            continue;
+        }
+        for &i in group {
+            out[i].lo[1] += push;
+            out[i].hi[1] += push;
+            pushed.push(boards[i].num);
+        }
+    }
+    (out, pushed)
+}
+
 /// The boards `nums` name for a note: `n° 12, 14`, with those with no number counted.
 fn numbered(nums: &[Option<usize>]) -> String {
     let mut named: Vec<usize> = nums.iter().flatten().copied().collect();
@@ -456,7 +574,11 @@ fn numbered(nums: &[Option<usize>]) -> String {
 }
 
 /// What page 1 says of the boards `closed` moved: nothing when it moved none.
-fn closed_note(shut: &[Option<usize>], squared: &[Option<usize>]) -> String {
+fn closed_note(
+    shut: &[Option<usize>],
+    squared: &[Option<usize>],
+    pushed: &[Option<usize>],
+) -> String {
     let mut note = String::new();
     if !shut.is_empty() {
         note += &format!(
@@ -466,6 +588,12 @@ fn closed_note(shut: &[Option<usize>], squared: &[Option<usize>]) -> String {
     }
     if !squared.is_empty() {
         note += &format!(" Redressées sur place : {}.", numbered(squared));
+    }
+    if !pushed.is_empty() {
+        note += &format!(
+            " Tiroirs dessinés tirés, repoussés pour les vues : {}.",
+            numbered(pushed)
+        );
     }
     note
 }
@@ -1331,6 +1459,7 @@ fn assembly_pages(
 /// The view pages for `list`, none when it carries no boards to draw (`_views`).
 pub(crate) fn pages(list: &Value, title: &str) -> Vec<Vec<u8>> {
     let (boards, shut, squared) = closed(&boards(list));
+    let (boards, pushed) = pushed_in(&boards);
     if boards.is_empty() {
         return Vec::new();
     }
@@ -1354,7 +1483,7 @@ pub(crate) fn pages(list: &Value, title: &str) -> Vec<Vec<u8>> {
             }
         })
         .collect();
-    let moved = closed_note(&shut, &squared);
+    let moved = closed_note(&shut, &squared, &pushed);
     let mut pages = vec![overview(&boards, title, imperial, &moved)];
     let views = list["_views"]
         .as_array()
@@ -1709,6 +1838,107 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_whose_hinge_stile_stands_proud_closes_flush() {
+        // The drying rack's frame of the laundry unit, open by 70 degrees: its hinge stile's box
+        // stands 1.6 mm proud, so its pose shut goes 3 mm into the shelves and is slid off them.
+        let axes = [[0.9397, 0.342, 0.0], [-0.342, 0.9397, 0.0], [0.0, 0.0, 1.0]];
+        let frame = [
+            ([-830.7, -1604.1, 904.3], [-811.7, -608.1, 964.3], 20),
+            ([-830.7, -1604.1, 1449.3], [-811.7, -608.1, 1509.3], 20),
+            ([-992.4, -696.3, 904.3], [-973.4, -636.3, 1509.3], 14),
+            ([-670.6, -1576.9, 904.3], [-651.6, -1516.9, 1509.3], 14),
+        ];
+        let mut boards = vec![
+            board([-981.5, -623.7, 901.3], [-19.5, -8.7, 920.3], false),
+            board([-981.5, -623.7, 1501.3], [-19.5, -8.7, 1520.3], false),
+            board([-510.0, -623.7, 920.3], [-491.0, -8.7, 1501.3], false),
+            board([-1000.5, -623.7, 1.3], [-981.5, -8.7, 2481.3], false),
+            board([-19.5, -623.7, 1.3], [-0.5, -8.7, 2481.3], false),
+        ];
+        let fixed = boards.clone();
+        for (lo, hi, num) in frame {
+            boards.push(Board {
+                num: Some(num),
+                axes: Some(axes),
+                ..board(lo, hi, false)
+            });
+        }
+        let (shut, closed_nums, squared) = closed(&boards);
+        assert_eq!(shut[..5], fixed[..]);
+        assert_eq!(closed_nums, [Some(20), Some(20), Some(14), Some(14)]);
+        assert!(squared.is_empty());
+        let (lo, hi) = extent(&shut);
+        assert!(hi[0] - lo[0] < 1003.0, "width {}", hi[0] - lo[0]);
+        for bar in &shut[5..] {
+            assert_eq!(bar.axes, None);
+            assert!(bar.hi[1] <= -623.0, "{bar:?}");
+        }
+        for rail in &shut[5..7] {
+            assert!(rail.hi[0] - rail.lo[0] > 990.0, "{rail:?}");
+        }
+    }
+
+    /// A drawer drawn pulled out 300 mm: its front and one side, apart from the caisson.
+    fn pulled_drawer() -> Vec<Board> {
+        let mut front = board([0.0, -319.0, 200.0], [600.0, -300.0, 300.0], false);
+        front.num = Some(21);
+        let mut side = board([30.0, -300.0, 200.0], [48.0, 100.0, 280.0], false);
+        side.num = Some(13);
+        vec![front, side]
+    }
+
+    #[test]
+    fn a_drawer_drawn_pulled_out_is_pushed_back_flush() {
+        let mut boards = caisson();
+        // a shelf above the drawer, behind its side's end: not in its way, so not a stop
+        boards.push(board([18.0, 150.0, 400.0], [582.0, 500.0, 418.0], false));
+        boards.extend(pulled_drawer());
+        let (shut, pushed) = pushed_in(&boards);
+        assert_eq!(shut[..6], boards[..6]);
+        let shut = [&shut[..5], &shut[6..]].concat();
+        // the front meets the caisson's front edges, the side clear of the back
+        assert!(close_to(shut[5].lo, [0.0, -19.0, 200.0]), "{:?}", shut[5]);
+        assert!(close_to(shut[6].hi, [48.0, 400.0, 280.0]), "{:?}", shut[6]);
+        assert_eq!(pushed, [Some(21), Some(13)]);
+        let (lo, hi) = extent(&shut);
+        assert!(
+            (hi[1] - lo[1] - 519.0).abs() < 1.0,
+            "depth {}",
+            hi[1] - lo[1]
+        );
+    }
+
+    #[test]
+    fn a_drawer_stops_at_the_first_board_behind_it() {
+        let mut boards = caisson();
+        // a long side, 500 behind its front: the back stops it 18 mm before the front is flush
+        let mut drawer = pulled_drawer();
+        drawer[1].hi[1] = 200.0;
+        boards.extend(drawer);
+        let (shut, _) = pushed_in(&boards);
+        assert!((shut[6].hi[1] - 482.0).abs() < 1e-6, "{:?}", shut[6]);
+        assert!((shut[5].lo[1] - -37.0).abs() < 1e-6, "{:?}", shut[5]);
+    }
+
+    #[test]
+    fn boards_just_in_front_or_part_of_the_furniture_stay_put() {
+        // a plinth board standing apart, 30 mm in front: less than a drawer pulled out
+        let mut boards = caisson();
+        boards.push(board([0.0, -30.0, -100.0], [600.0, -11.0, -10.0], false));
+        let (shut, pushed) = pushed_in(&boards);
+        assert_eq!(shut, boards);
+        assert!(pushed.is_empty());
+        // a board far in front but touching the caisson belongs to the furniture
+        let mut boards = caisson();
+        boards.push(board([0.0, -400.0, 0.0], [18.0, 0.0, 700.0], false));
+        let (shut, pushed) = pushed_in(&boards);
+        assert_eq!(shut, boards);
+        assert!(pushed.is_empty());
+        let (shut, pushed) = pushed_in(&[]);
+        assert!(shut.is_empty() && pushed.is_empty());
+    }
+
+    #[test]
     fn boards_none_drawn_at_an_angle_are_kept() {
         let (shut, closed_nums, squared) = closed(&caisson());
         assert_eq!(shut, caisson());
@@ -1761,13 +1991,17 @@ mod tests {
     #[test]
     fn the_note_names_the_boards_closed_and_counts_those_with_no_number() {
         assert_eq!(
-            closed_note(&[Some(14), Some(4), None, Some(4)], &[]),
+            closed_note(&[Some(14), Some(4), None, Some(4)], &[], &[]),
             " Pièces dessinées ouvertes, refermées pour les vues : n° 4, 14 et 1 pièce sans numéro."
         );
         assert_eq!(
-            closed_note(&[], &[Some(7)]),
+            closed_note(&[], &[Some(7)], &[]),
             " Redressées sur place : n° 7."
         );
-        assert_eq!(closed_note(&[], &[]), "");
+        assert_eq!(
+            closed_note(&[], &[], &[Some(21), Some(13), Some(13)]),
+            " Tiroirs dessinés tirés, repoussés pour les vues : n° 13, 21."
+        );
+        assert_eq!(closed_note(&[], &[], &[]), "");
     }
 }

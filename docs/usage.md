@@ -1703,12 +1703,17 @@ The views draw each board as its box in the design, and a board's cut-outs and h
 drawn. A board drawn open at an angle (a door, a flap, a drying rack's frame) is shown closed
 against the furniture: boards at the same angle that touch move as one piece, turned back about
 the edge of their box along the hinge, the way that sticks out least from the rest of the
-furniture without going through it. Page 1 names them, *Pièces dessinées ouvertes, refermées
+furniture without going through it (a pose that goes a few millimetres into it, as a hinge stile
+standing proud does, is slid off it, by 5 mm at most; boards are compared by their boxes, so a
+board notched round another can be taken for going into it). Page 1 names them, *Pièces dessinées ouvertes, refermées
 pour les vues : n° …*. A board turned about no single axis is only set square where it stands,
 and named after *Redressées sur place*. Limits: a board open at exactly 90 degrees is square and
 stays where it is drawn; a board with no material is not measured at its angle and keeps the box
 around it; on an unusual fitting the guessed edge can be the wrong one (the note shows which
-boards were moved). A drawer drawn pulled out is drawn where it is. Model moving parts closed
+boards were moved). A drawer drawn pulled out (boards touching one another but not the furniture,
+standing more than 40 mm in front of it) is pushed back in until it meets a board behind it,
+never past the furniture's front; page 1 names it after *Tiroirs dessinés tirés, repoussés pour
+les vues*. Model moving parts closed
 for the plainest views. Only the boards and timber the list counts are drawn: not the feet, casters and glass,
 nor the bodies it leaves out or names at its head (hollow, no material). Two bodies of yours with the same name and other sizes each take the row of their own
 sizes. A list with no boards has no views.
