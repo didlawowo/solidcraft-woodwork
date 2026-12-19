@@ -10,6 +10,7 @@ mod drawing;
 mod dxf;
 mod edit;
 mod fittings;
+pub mod fr_ui;
 mod hardware;
 mod joint;
 mod kit;
@@ -3840,7 +3841,7 @@ mod guest {
         if command == "_progress" {
             let fraction = args["fraction"].as_f64().unwrap_or(0.0) as f32;
             let message = args["message"].as_str().unwrap_or_default();
-            craft::plugin::control::progress(fraction, message);
+            craft::plugin::control::progress(fraction, &crate::fr_ui::text(message));
             return Ok(serde_json::Value::Null);
         }
         let reply =
@@ -3854,7 +3855,9 @@ mod guest {
     impl exports::craft::plugin::dialog_provider::Guest for Woodwork {
         fn update_fields(entry: String, values: String) -> Result<String, PluginError> {
             let values = serde_json::from_str(&values).map_err(|e| invalid(e.to_string()))?;
-            let reply = crate::dialog(&entry, &values, &mut run).map_err(invalid)?;
+            let mut reply = crate::dialog(&entry, &values, &mut run)
+                .map_err(|e| invalid(crate::fr_ui::text(&e)))?;
+            crate::fr_ui::reply(&mut reply);
             Ok(reply.to_string())
         }
     }
@@ -3862,14 +3865,19 @@ mod guest {
     impl exports::craft::plugin::entry::Guest for Woodwork {
         fn execute(entry: String, params: String) -> Result<String, PluginError> {
             let params = serde_json::from_str(&params).map_err(|e| invalid(e.to_string()))?;
-            let mut result = crate::execute(&entry, &params, &mut run).map_err(invalid)?;
+            let mut result = crate::execute(&entry, &params, &mut run)
+                .map_err(|e| invalid(crate::fr_ui::text(&e)))?;
             let mut write = |folder: &str, name: &str, data: &[u8]| {
                 craft::plugin::files::write_file(folder, name, data).map_err(|e| format!("{e:?}"))
             };
-            crate::save(&entry, &params, &mut result, &mut write).map_err(invalid)?;
+            crate::save(&entry, &params, &mut result, &mut write)
+                .map_err(|e| invalid(crate::fr_ui::text(&e)))?;
             // The app's status line only says Done: the message goes to its log too.
             if let Some(message) = result["message"].as_str() {
-                craft::plugin::log::log(craft::plugin::log::Level::Info, &crate::log_line(message));
+                craft::plugin::log::log(
+                    craft::plugin::log::Level::Info,
+                    &crate::log_line(&crate::fr_ui::text(message)),
+                );
             }
             Ok(result.to_string())
         }
