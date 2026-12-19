@@ -112,8 +112,13 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
 - PDF views (`pdf::views`): for a `.pdf` Save as (not labels), `lib.rs` puts the boards' boxes
   (`pdf::views::of` over `inspect.measure`'s bodies: name, bbox `min` and `max`, no feet,
   casters or glass, as the list) in `list["_views"]`, and `save` takes them out of the reply
-  before it answers. `views::pages` draws the two pages that open the PDF: each board as its
-  box (an open door is its axis-aligned box), in a painter's order (a pair parted along one
+  before it answers. `views::pages` first closes the boards drawn at an angle
+  (`views::closed`: those with `axes`, grouped when their axes agree and their boxes come
+  within 2 mm; a group turned about one world axis is tried about each of its box's four edges
+  along it, by -θ and -θ ± 90°, the pose that clears the square boards by 2 mm and sticks out
+  least from their extent kept, ties within 1 mm to the smallest turn; a group turned about no
+  world axis, or with no pose, is set square about its centre), and page 1's note names them.
+  It then draws the two pages that open the PDF: each board as its box, in a painter's order (a pair parted along one
   axis seen; two axes that disagree say nothing; else by depth, the seen face's in a flat
   view, the centre's in a corner view). A board's number is the row of `parts` that names it
   (a name on several rows takes the row whose sorted sizes are nearest its box's); its disc

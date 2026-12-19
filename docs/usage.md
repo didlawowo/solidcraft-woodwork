@@ -1699,9 +1699,17 @@ table's heading in the list. Where small boards crowd, their numbers treading on
 page 3*, and a page of its own draws them again bigger and further apart, with their numbers;
 up to three details, the biggest crowds first.
 
-The views draw each board as its box in the design: a board standing at an angle (an open door)
-is drawn as the box around it, square to the axes, and a board's cut-outs and holes are not
-drawn. Only the boards and timber the list counts are drawn: not the feet, casters and glass,
+The views draw each board as its box in the design, and a board's cut-outs and holes are not
+drawn. A board drawn open at an angle (a door, a flap, a drying rack's frame) is shown closed
+against the furniture: boards at the same angle that touch move as one piece, turned back about
+the edge of their box along the hinge, the way that sticks out least from the rest of the
+furniture without going through it. Page 1 names them, *Pièces dessinées ouvertes, refermées
+pour les vues : n° …*. A board turned about no single axis is only set square where it stands,
+and named after *Redressées sur place*. Limits: a board open at exactly 90 degrees is square and
+stays where it is drawn; a board with no material is not measured at its angle and keeps the box
+around it; on an unusual fitting the guessed edge can be the wrong one (the note shows which
+boards were moved). A drawer drawn pulled out is drawn where it is. Model moving parts closed
+for the plainest views. Only the boards and timber the list counts are drawn: not the feet, casters and glass,
 nor the bodies it leaves out or names at its head (hollow, no material). Two bodies of yours with the same name and other sizes each take the row of their own
 sizes. A list with no boards has no views.
 
