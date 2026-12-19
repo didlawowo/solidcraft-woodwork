@@ -2,6 +2,7 @@
 //! app commands, so `cargo test` covers them; only `guest` touches the wasm bindings.
 
 mod base;
+mod blum;
 mod cabinet;
 mod corner;
 mod cost;
@@ -3059,6 +3060,8 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // The bodies the cut list leaves out are named, so that nothing disappears
             // without notice (#340): a body the user added is not one of ours.
             let left_out = cutlist::left_out(&measure, &files);
+            // the user's own bodies named as Blum hardware, for the PDF's purchase page
+            let their_bodies = left_out.clone();
             // The user's own bodies that are boards all the same (a material of their own, thin
             // and solid) are listed with ours, and no longer left out.
             let theirs = cutlist::their_boards(&measure, &left_out);
@@ -3160,6 +3163,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 list["_views"] = pdf::views::of(&boards["bodies"]);
             }
             list["hardware"] = cutlist::hardware(&ours, &local, &design);
+            list["blum"] = blum::purchase(&list["hardware"], &measure, &their_bodies);
             if let Some(items) = list["hardware"].as_array_mut() {
                 items.extend(round_parts);
             }
