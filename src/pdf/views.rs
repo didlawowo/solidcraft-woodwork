@@ -1548,4 +1548,212 @@ mod tests {
             .collect();
         assert_eq!(names, [json!("Cabinet Side L")]);
     }
+
+    /// A caisson 600 x 500 x 700 standing at the origin, its front at y = 0: two sides, a
+    /// bottom, a top and a back.
+    fn caisson() -> Vec<Board> {
+        vec![
+            board([0.0, 0.0, 0.0], [18.0, 500.0, 700.0], false),
+            board([582.0, 0.0, 0.0], [600.0, 500.0, 700.0], false),
+            board([18.0, 0.0, 0.0], [582.0, 500.0, 18.0], false),
+            board([18.0, 0.0, 682.0], [582.0, 500.0, 700.0], false),
+            board([18.0, 482.0, 18.0], [582.0, 500.0, 682.0], false),
+        ]
+    }
+
+    /// `p` turned by `deg` degrees about the world axis `h` through `pivot`.
+    fn rotate(p: [f64; 3], h: usize, deg: f64, pivot: [f64; 3]) -> [f64; 3] {
+        let (a, b) = ((h + 1) % 3, (h + 2) % 3);
+        let (sin, cos) = deg.to_radians().sin_cos();
+        let (da, db) = (p[a] - pivot[a], p[b] - pivot[b]);
+        let mut q = p;
+        q[a] = pivot[a] + cos * da - sin * db;
+        q[b] = pivot[b] + sin * da + cos * db;
+        q
+    }
+
+    fn unit(i: usize) -> [f64; 3] {
+        [0, 1, 2].map(|j| if i == j { 1.0 } else { 0.0 })
+    }
+
+    /// A board as the cut list hands it on: its box of half sizes `half` square round its real
+    /// centre `c`, `axes` its turned directions.
+    fn tilted(c: [f64; 3], half: [f64; 3], axes: [[f64; 3]; 3], num: usize) -> Board {
+        Board {
+            num: Some(num),
+            axes: Some(axes),
+            ..board(
+                [0, 1, 2].map(|i| c[i] - half[i]),
+                [0, 1, 2].map(|i| c[i] + half[i]),
+                false,
+            )
+        }
+    }
+
+    /// The board `lo`..`hi` opened by `deg` degrees (-45 to 45) about the world axis `h`
+    /// through `pivot`.
+    fn opened(
+        lo: [f64; 3],
+        hi: [f64; 3],
+        h: usize,
+        deg: f64,
+        pivot: [f64; 3],
+        num: usize,
+    ) -> Board {
+        let c = rotate([0, 1, 2].map(|i| (lo[i] + hi[i]) / 2.0), h, deg, pivot);
+        let half = [0, 1, 2].map(|i| (hi[i] - lo[i]) / 2.0);
+        let axes = [0, 1, 2].map(|i| rotate(unit(i), h, deg, [0.0; 3]));
+        tilted(c, half, axes, num)
+    }
+
+    fn close_to(a: [f64; 3], b: [f64; 3]) -> bool {
+        (0..3).all(|i| (a[i] - b[i]).abs() < 1.0)
+    }
+
+    const DOOR: ([f64; 3], [f64; 3]) = ([0.0, -19.0, 0.0], [600.0, 0.0, 700.0]);
+
+    #[test]
+    fn a_door_drawn_open_is_closed_against_the_front() {
+        let mut boards = caisson();
+        // Opened about its bottom front edge, the top falling forward (-Y).
+        boards.push(opened(DOOR.0, DOOR.1, 0, 30.0, DOOR.0, 4));
+        let (shut, closed_nums, squared) = closed(&boards);
+        let door = shut[5];
+        assert!(
+            close_to(door.lo, DOOR.0) && close_to(door.hi, DOOR.1),
+            "{door:?}"
+        );
+        assert_eq!(door.axes, None);
+        assert_eq!(shut[..5], caisson()[..]);
+        let (lo, hi) = extent(&shut);
+        assert!(
+            (hi[1] - lo[1] - 519.0).abs() < 1.0,
+            "depth {}",
+            hi[1] - lo[1]
+        );
+        assert_eq!(closed_nums, [Some(4)]);
+        assert!(squared.is_empty());
+    }
+
+    #[test]
+    fn a_door_open_past_45_degrees_closes_too() {
+        // Open by 60 degrees, the cut list reads it as turned by -30 with its height and
+        // thickness swapped.
+        let centre = [0, 1, 2].map(|i| (DOOR.0[i] + DOOR.1[i]) / 2.0);
+        let c = rotate(centre, 0, 60.0, DOOR.0);
+        let axes = [0, 1, 2].map(|i| rotate(unit(i), 0, -30.0, [0.0; 3]));
+        let mut boards = caisson();
+        boards.push(tilted(c, [300.0, 350.0, 9.5], axes, 4));
+        let (shut, closed_nums, _) = closed(&boards);
+        let door = shut[5];
+        assert!(
+            close_to(door.lo, DOOR.0) && close_to(door.hi, DOOR.1),
+            "{door:?}"
+        );
+        assert_eq!(closed_nums, [Some(4)]);
+    }
+
+    #[test]
+    fn a_pose_through_the_furniture_is_never_kept() {
+        // A low flap: laid flat into the caisson it would stick out less than shut, but
+        // through the bottom.
+        let flap = ([0.0, -19.0, 0.0], [600.0, 0.0, 300.0]);
+        let mut boards = caisson();
+        boards.push(opened(flap.0, flap.1, 0, 30.0, flap.0, 5));
+        let (shut, closed_nums, _) = closed(&boards);
+        let b = shut[5];
+        assert!(close_to(b.lo, flap.0) && close_to(b.hi, flap.1), "{b:?}");
+        assert_eq!(closed_nums, [Some(5)]);
+    }
+
+    #[test]
+    fn a_frame_drawn_open_closes_in_one_piece() {
+        let bars = [
+            ([0.0, -38.0, 100.0], [38.0, 0.0, 600.0]),
+            ([562.0, -38.0, 100.0], [600.0, 0.0, 600.0]),
+            ([38.0, -38.0, 100.0], [562.0, 0.0, 138.0]),
+            ([38.0, -38.0, 562.0], [562.0, 0.0, 600.0]),
+        ];
+        let mut boards = caisson();
+        for (k, (lo, hi)) in bars.iter().enumerate() {
+            // Swung open about its left edge, the right side coming forward.
+            boards.push(opened(*lo, *hi, 2, -30.0, [0.0, -38.0, 0.0], 10 + k));
+        }
+        let (shut, closed_nums, squared) = closed(&boards);
+        for (k, (lo, hi)) in bars.iter().enumerate() {
+            let bar = shut[5 + k];
+            assert!(
+                close_to(bar.lo, *lo) && close_to(bar.hi, *hi),
+                "bar {k}: {bar:?}"
+            );
+            assert_eq!(bar.axes, None);
+        }
+        let mut nums = closed_nums.clone();
+        nums.sort();
+        assert_eq!(nums, [Some(10), Some(11), Some(12), Some(13)]);
+        assert!(squared.is_empty());
+    }
+
+    #[test]
+    fn boards_none_drawn_at_an_angle_are_kept() {
+        let (shut, closed_nums, squared) = closed(&caisson());
+        assert_eq!(shut, caisson());
+        assert!(closed_nums.is_empty() && squared.is_empty());
+
+        let alone = [opened(DOOR.0, DOOR.1, 0, 30.0, DOOR.0, 4)];
+        let (shut, closed_nums, squared) = closed(&alone);
+        assert_eq!(shut, alone);
+        assert!(closed_nums.is_empty() && squared.is_empty());
+    }
+
+    #[test]
+    fn a_board_turned_about_no_world_axis_is_set_square_where_it_stands() {
+        let pair = [
+            ([0.0, 0.0, 0.0], [100.0, 18.0, 300.0]),
+            ([100.0, 0.0, 0.0], [200.0, 18.0, 300.0]),
+        ];
+        let g = [100.0, 9.0, 150.0];
+        let twice =
+            |p: [f64; 3], pivot: [f64; 3]| rotate(rotate(p, 0, 20.0, pivot), 2, 20.0, pivot);
+        let axes = [0, 1, 2].map(|i| twice(unit(i), [0.0; 3]));
+        let mut boards: Vec<Board> = caisson()
+            .into_iter()
+            .map(|b| Board {
+                lo: [b.lo[0] + 2000.0, b.lo[1], b.lo[2]],
+                hi: [b.hi[0] + 2000.0, b.hi[1], b.hi[2]],
+                ..b
+            })
+            .collect();
+        for (k, (lo, hi)) in pair.iter().enumerate() {
+            let c = twice([0, 1, 2].map(|i| (lo[i] + hi[i]) / 2.0), g);
+            let half = [0, 1, 2].map(|i| (hi[i] - lo[i]) / 2.0);
+            boards.push(tilted(c, half, axes, 7 + k));
+        }
+        let (shut, closed_nums, squared) = closed(&boards);
+        for (k, (lo, hi)) in pair.iter().enumerate() {
+            let b = shut[5 + k];
+            assert!(
+                close_to(b.lo, *lo) && close_to(b.hi, *hi),
+                "board {k}: {b:?}"
+            );
+            assert_eq!(b.axes, None);
+        }
+        let mut nums = squared.clone();
+        nums.sort();
+        assert_eq!(nums, [Some(7), Some(8)]);
+        assert!(closed_nums.is_empty());
+    }
+
+    #[test]
+    fn the_note_names_the_boards_closed_and_counts_those_with_no_number() {
+        assert_eq!(
+            closed_note(&[Some(14), Some(4), None, Some(4)], &[]),
+            " Pièces dessinées ouvertes, refermées pour les vues : n° 4, 14 et 1 pièce sans numéro."
+        );
+        assert_eq!(
+            closed_note(&[], &[Some(7)]),
+            " Redressées sur place : n° 7."
+        );
+        assert_eq!(closed_note(&[], &[]), "");
+    }
 }
