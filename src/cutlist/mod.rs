@@ -390,6 +390,9 @@ pub fn straighten(measure: &mut Value, name: &str, faces: &Value, edges: &Value)
         .flat_map(|e| [vec3(&e["start"]), vec3(&e["end"])])
         .flatten()
         .collect();
+    if ends.len() < 2 {
+        return false;
+    }
     let extent = |d: [f64; 3]| {
         let along = ends.iter().map(|p| dot(d, *p));
         let lo = along.clone().fold(f64::INFINITY, f64::min);
