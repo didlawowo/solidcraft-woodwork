@@ -1152,6 +1152,26 @@ mod tests {
     }
 
     #[test]
+    fn identical_assemblies_are_drawn_once_with_their_count() {
+        let numbered = |n| Board {
+            num: Some(n),
+            ..board([0.0; 3], [1.0; 3], false)
+        };
+        let boards: Vec<Board> = [1, 2, 3, 1, 2, 3, 7, 8, 9, 4].map(numbered).to_vec();
+        let names = ["p-g1-a", "p-g1-b", "p-g1-c", "p-g2-a", "p-g2-b", "p-g2-c"];
+        let names: Vec<&str> = names
+            .into_iter()
+            .chain(["t-a", "t-b", "t-c", "cote"])
+            .collect();
+        let found = assemblies(&boards, &names);
+        let summary: Vec<(&str, usize)> = found
+            .iter()
+            .map(|a| (a.name.as_str(), a.copies.len()))
+            .collect();
+        assert_eq!(summary, [("p-g1-…", 2), ("t-…", 1)]);
+    }
+
+    #[test]
     fn the_nearer_board_is_drawn_over_the_farther() {
         // a door at the front and the back behind it, overlapping on the page
         let door = board([0.0, -20.0, 0.0], [600.0, -2.0, 700.0], false);
