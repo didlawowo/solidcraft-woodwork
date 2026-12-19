@@ -1457,7 +1457,7 @@ fn nomenclature_rows(
                 .collect();
             called.sort_unstable();
             called.dedup();
-            let row = parts.get(n - 1).unwrap_or(&Value::Null);
+            let row = (n.checked_sub(1).and_then(|k| parts.get(k))).unwrap_or(&Value::Null);
             let sizes = format!(
                 "{} × {} × {}",
                 super::fr::num(&row["length"]),
@@ -1540,6 +1540,11 @@ fn scale_text(scale: f64) -> String {
         true => (ratio * 2.0).round() / 2.0,
         false => ratio.round(),
     };
+    // drawn bigger than the wood: the scale reads the other way round
+    if ratio < 1.0 {
+        let up = (1.0 / (72.0 / 25.4 / scale) * 2.0).round() / 2.0;
+        return format!("Échelle {}:1", up.to_string().replace('.', ","));
+    }
     format!("Échelle 1:{}", ratio.to_string().replace('.', ","))
 }
 
@@ -1929,6 +1934,8 @@ mod tests {
                 "Échelle 1:2,5"
             ]
         );
+        // drawn four times the wood's size
+        assert_eq!(scale_text(4.0 * 72.0 / 25.4), "Échelle 4:1");
     }
 
     #[test]
