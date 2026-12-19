@@ -1,7 +1,7 @@
 {
   "id": "woodwork",
   "name": "Woodwork",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Caissons et meubles en panneaux : générateur de caissons et liste de débit (calepinage des panneaux, plans de découpe, cut list).",
   "capabilities": ["commands@0.2", "dialog@0.1", "storage@0.1"],
   "updates": {"github": "didlawowo/solidcraft-woodwork"},
@@ -226,6 +226,7 @@
             "sheets": { "type": "string", "title": "Formats par matériau", "description": "Pour cette liste seulement, à la place de tous ceux des réglages : nom = longueur x largeur en mm, séparés par ; par exemple Épicéa 3 plis = 2500x1250. Vide : les formats des réglages de la liste de débit.", "default": "", "maxLength": 2000 },
             "prices": { "type": "string", "title": "Prix", "description": "Pour cette liste seulement, à la place de tous ceux des réglages : nom = prix, séparés par ; par exemple Épicéa 3 plis 19 = 85. Vide : les prix des réglages de la liste de débit.", "default": "", "maxLength": 2000 },
             "supplied": { "type": "string", "title": "Hors achat", "description": "Pour cette liste seulement, à la place de ceux des réglages : les matériaux (Medium décor chêne), matériaux et épaisseur (Medium décor chêne 19) ou noms de pièces que vous fabriquez ou avez déjà, séparés par ; . Listées et numérotées, ni calepinées ni achetées. Vide : ceux des réglages de la liste de débit.", "default": "", "maxLength": 2000 },
+            "manual": { "type": "string", "title": "Débit manuel", "description": "Pour cette liste seulement, à la place de ceux des réglages : les matériaux, matériaux et épaisseur ou noms de pièces que vous débitez à la main en bois massif, séparés par ; par exemple Chêne ou Cadre porte. Listées et numérotées avec leur cote brute sur une page à part, ni calepinées ni achetées. Vide : ceux des réglages de la liste de débit.", "default": "", "maxLength": 2000 },
             "reply": { "type": "string", "title": "Réponse", "description": "Pour un script ou un agent : courte, sans le CSV, les plans de découpe ni la liste des pièces ; le nombre de panneaux, les avertissements, le coût et le fichier enregistré restent.", "oneOf": [{"const": "full", "title": "Complète"}, {"const": "short", "title": "Courte"}], "default": "full" }
           }
         }
@@ -385,7 +386,7 @@
         "slots": [{ "kind": "menu", "name": "Réglages de la liste de débit" }],
         "input_schema": {
           "type": "object", "x-solidcraft-icon": "icons/settings.svg",
-          "required": ["banding", "cut_sizes", "sheet", "kerf", "trim"],
+          "required": ["banding", "cut_sizes", "sheet", "kerf", "trim", "manual_length", "manual_margin"],
           "properties": {
             "banding": { "type": "string", "title": "Placage de chant", "description": "Placage de chant dans la liste de débit : tout autour des façades, à l'avant des autres panneaux.", "oneOf": [{"const": "keep", "title": "Conserver"}, {"const": "none", "title": "Aucun"}, {"const": "0.4", "title": "0,4 mm"}, {"const": "1", "title": "1 mm"}, {"const": "2", "title": "2 mm"}], "default": "keep" },
             "cut_sizes": { "type": "string", "title": "Cotes de la liste de débit", "description": "Cotes d'une pièce plaquée dans la liste de débit.", "oneOf": [{"const": "keep", "title": "Conserver"}, {"const": "finished", "title": "Cotes finies"}, {"const": "cut", "title": "Cotes de coupe", "description": "Épaisseur du placage de chant déduite."}], "default": "keep", "x-solidcraft-visible-when": {"not": {"field": "banding", "eq": "none"}} },
@@ -394,7 +395,10 @@
             "kerf": { "type": "number", "title": "Trait de scie (mm)", "description": "Largeur du trait de scie.", "default": 4, "minimum": 0, "maximum": 10 },
             "trim": { "type": "number", "title": "Délignage (mm)", "description": "Déligner d'abord chaque bord du panneau.", "default": 3, "minimum": 0, "maximum": 50 },
             "prices": { "type": "string", "title": "Prix", "description": "Estimation du coût : nom = prix ; par exemple White melamine 18 = 42 (panneaux par matériau et épaisseur, avec le nom interne du matériau).", "default": "", "maxLength": 2000 },
-            "supplied": { "type": "string", "title": "Hors achat", "description": "Les matériaux, matériaux et épaisseur ou noms de pièces que vous fabriquez ou avez déjà, séparés par ; par exemple Medium décor chêne. Listées et numérotées, ni calepinées ni achetées.", "default": "", "maxLength": 2000 }
+            "supplied": { "type": "string", "title": "Hors achat", "description": "Les matériaux, matériaux et épaisseur ou noms de pièces que vous fabriquez ou avez déjà, séparés par ; par exemple Medium décor chêne. Listées et numérotées, ni calepinées ni achetées.", "default": "", "maxLength": 2000 },
+            "manual": { "type": "string", "title": "Débit manuel", "description": "Les matériaux, matériaux et épaisseur ou noms de pièces que vous débitez à la main en bois massif, séparés par ; par exemple Chêne. Listées et numérotées avec leur cote brute sur une page à part, ni calepinées ni achetées.", "default": "", "maxLength": 2000 },
+            "manual_length": { "type": "number", "title": "Surcote en longueur (mm)", "description": "Ajoutée à la longueur finie d'une pièce débitée à la main, pour sa cote brute.", "default": 20, "minimum": 0, "maximum": 200 },
+            "manual_margin": { "type": "number", "title": "Surcote en largeur et épaisseur (mm)", "description": "Ajoutée à la largeur et à l'épaisseur finies d'une pièce débitée à la main, pour le rabotage.", "default": 3, "minimum": 0, "maximum": 20 }
           }
         }
       },

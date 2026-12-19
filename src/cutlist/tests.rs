@@ -1615,7 +1615,11 @@ fn the_users_battens_are_bought_by_the_metre_of_their_material() {
     );
     let laid =
         (list["layouts"].as_array().unwrap().iter()).flat_map(|l| l["parts"].as_array().unwrap());
-    assert_eq!(laid.count(), 3, "the side, the flat post and the rail on the sheets");
+    assert_eq!(
+        laid.count(),
+        3,
+        "the side, the flat post and the rail on the sheets"
+    );
 }
 
 #[test]
@@ -1772,4 +1776,26 @@ fn a_board_standing_at_an_angle_is_measured_by_its_faces_and_edges() {
     // a body that is no board (half its box empty) keeps its box
     measure["bodies"][0]["volume_mm3"] = json!(300.0 * 60.0 * 19.0);
     assert!(!straighten(&mut measure, "frame", &faces, &edges));
+}
+
+#[test]
+fn a_part_cut_by_hand_is_listed_apart_with_its_rough_size() {
+    let design = json!({"bodies": [
+        {"name": "Side", "material": "Oak", "bbox": {"min": [0, 0, 0], "max": [19, 400, 600]}},
+        {"name": "Stile", "material": "Oak", "bbox": {"min": [0, 0, 0], "max": [22, 50, 700]}},
+    ]});
+    let opts = json!({"manual": "Stile; Nothing", "manual_length": 30.0});
+    let list = cutlist(&design, &BTreeMap::new(), false, &opts).unwrap();
+    let m = &list["manual"][0];
+    assert_eq!(
+        (&m["row"], &m["rough_length"], &m["rough_width"]),
+        (&json!(2), &json!(730.0), &json!(53.0))
+    );
+    assert_eq!(list["manual_metres"][0]["metres"], json!(0.73));
+    assert_eq!(list["manual_metres"][0]["metres_with_waste"], json!(0.803));
+    assert_eq!(list["unused_manual"], json!(["Nothing"]));
+    let laid: usize = (list["layouts"].as_array().unwrap().iter())
+        .map(|l| l["parts"].as_array().unwrap().len())
+        .sum();
+    assert_eq!((laid, list["timber"].as_array().unwrap().len()), (1, 0));
 }
