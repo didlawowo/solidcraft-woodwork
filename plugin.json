@@ -225,6 +225,7 @@
             "file": { "type": "string", "title": "Enregistrer sous", "description": "Enregistrement dans le dossier autorisé lors de l'installation.", "default": "", "maxLength": 80 },
             "sheets": { "type": "string", "title": "Formats par matériau", "description": "Pour cette liste seulement, à la place de tous ceux des réglages : nom = longueur x largeur en mm, séparés par ; par exemple Épicéa 3 plis = 2500x1250. Vide : les formats des réglages de la liste de débit.", "default": "", "maxLength": 2000 },
             "prices": { "type": "string", "title": "Prix", "description": "Pour cette liste seulement, à la place de tous ceux des réglages : nom = prix, séparés par ; par exemple Épicéa 3 plis 19 = 85. Vide : les prix des réglages de la liste de débit.", "default": "", "maxLength": 2000 },
+            "supplied": { "type": "string", "title": "Hors achat", "description": "Pour cette liste seulement, à la place de ceux des réglages : les matériaux (Medium décor chêne), matériaux et épaisseur (Medium décor chêne 19) ou noms de pièces que vous fabriquez ou avez déjà, séparés par ; . Listées et numérotées, ni calepinées ni achetées. Vide : ceux des réglages de la liste de débit.", "default": "", "maxLength": 2000 },
             "reply": { "type": "string", "title": "Réponse", "description": "Pour un script ou un agent : courte, sans le CSV, les plans de découpe ni la liste des pièces ; le nombre de panneaux, les avertissements, le coût et le fichier enregistré restent.", "oneOf": [{"const": "full", "title": "Complète"}, {"const": "short", "title": "Courte"}], "default": "full" }
           }
         }
@@ -392,7 +393,8 @@
             "sheets": { "type": "string", "title": "Formats par matériau", "description": "Un format par matériau : nom = longueur x largeur en mm ; par exemple Épicéa 3 plis = 2500x1250; Mélaminé blanc = 2800x2070. Les autres matériaux gardent le format de panneau.", "default": "", "maxLength": 2000 },
             "kerf": { "type": "number", "title": "Trait de scie (mm)", "description": "Largeur du trait de scie.", "default": 4, "minimum": 0, "maximum": 10 },
             "trim": { "type": "number", "title": "Délignage (mm)", "description": "Déligner d'abord chaque bord du panneau.", "default": 3, "minimum": 0, "maximum": 50 },
-            "prices": { "type": "string", "title": "Prix", "description": "Estimation du coût : nom = prix ; par exemple White melamine 18 = 42 (panneaux par matériau et épaisseur, avec le nom interne du matériau).", "default": "", "maxLength": 2000 }
+            "prices": { "type": "string", "title": "Prix", "description": "Estimation du coût : nom = prix ; par exemple White melamine 18 = 42 (panneaux par matériau et épaisseur, avec le nom interne du matériau).", "default": "", "maxLength": 2000 },
+            "supplied": { "type": "string", "title": "Hors achat", "description": "Les matériaux, matériaux et épaisseur ou noms de pièces que vous fabriquez ou avez déjà, séparés par ; par exemple Medium décor chêne. Listées et numérotées, ni calepinées ni achetées.", "default": "", "maxLength": 2000 }
           }
         }
       },

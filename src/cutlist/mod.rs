@@ -836,6 +836,20 @@ pub fn fingered(design: &Value) -> Vec<String> {
 /// What a finger-jointed board's line in the cut list says.
 pub const FINGERED: &str = "finger jointed; size over the fingers";
 
+/// What the line of a board the user makes or has already says (`supplied`): listed and
+/// numbered, but not laid out on the sheets nor bought.
+pub const SUPPLIED: &str = "supplied by you, not bought";
+
+/// The Supplied text as keys (`crate::cost::key`): materials (`Medium décor chêne`), materials
+/// with their thickness (`Medium décor chêne 19`) or part names, separated by `;` or new lines.
+pub fn supplied_keys(text: &str) -> Vec<String> {
+    let entries = text.split([';', '\n']).map(str::trim);
+    entries
+        .filter(|e| !e.is_empty())
+        .map(crate::cost::key)
+        .collect()
+}
+
 /// What a grooved side's line in the cut list says.
 pub const GROOVED: &str = "grooved for the drawer runners";
 
@@ -1092,14 +1106,34 @@ pub fn cutlist(
             !crate::fittings::is_foot(name) && !crate::fittings::is_glass(name)
         })
         .collect();
+    // The boards the user makes or already has (Supplied): by material, material and
+    // thickness, or part name.
+    let supplied_keys = supplied_keys(params["supplied"].as_str().unwrap_or_default());
+    let mut supplied_used = vec![false; supplied_keys.len()];
+    let mut is_supplied = |name: &str, material: &str, thickness: f64| {
+        let keys = [
+            crate::cost::key(material),
+            crate::cost::key(&format!("{material} {thickness}")),
+            crate::cost::key(name),
+        ];
+        let mut found = false;
+        for (i, k) in supplied_keys.iter().enumerate() {
+            if keys.contains(k) {
+                supplied_used[i] = true;
+                found = true;
+            }
+        }
+        found
+    };
     // A board's note: notched for the toe kick, grooved for runners, or both.
-    let noted = |name: &str| {
+    let noted = |name: &str, supplied: bool| {
         let has = |key: &str| (params[key].as_array().into_iter().flatten()).any(|n| n == name);
         let notes = [
             (has("_notched"), NOTCHED),
             (has("_grooved"), GROOVED),
             (has("_fingered"), FINGERED),
             (crate::base::is_block(name), "caster block"),
+            (supplied, SUPPLIED),
         ];
         let notes: Vec<&str> = notes.iter().filter(|n| n.0).map(|n| n.1).collect();
         notes.join("; ")
@@ -1158,6 +1192,8 @@ pub fn cutlist(
     // length and along the width, whether it is notched, and whether it has a grain.
     type Key = (i64, i64, i64, String, u64, u64, String, bool);
     let mut rows: BTreeMap<Key, Vec<String>> = BTreeMap::new();
+    let mm = |tenths: i64| tenths as f64 / 10.0;
+    let mut supplied_names: Vec<String> = Vec::new();
     let mut corners: BTreeMap<String, [f64; 2]> = BTreeMap::new(); // L boards' open corners
     for &body in &bodies {
         let name = body["name"].as_str().unwrap_or("?").to_string();
@@ -1198,6 +1234,7 @@ pub fn cutlist(
         if let (Some(cl), Some(cw)) = (corner(l), corner(w)) {
             corners.insert(name.clone(), [cl, cw]);
         }
+        let supplied = is_supplied(&name, &material, mm(tenths[t]));
         let key = (
             tenths[t],
             tenths[l],
@@ -1205,13 +1242,12 @@ pub fn cutlist(
             material,
             le,
             we,
-            noted(&name),
+            noted(&name, supplied),
             grained,
         );
         rows.entry(key).or_default().push(name);
     }
 
-    let mm = |tenths: i64| tenths as f64 / 10.0;
     // A size as the list shows it: a number of mm, or inches as text.
     let shown = |tenths: i64| {
         if imperial {
@@ -1258,6 +1294,11 @@ pub fn cutlist(
         let grain = *grain;
         let (row, one_m2) = (parts.len(), mm(*l) * mm(*w) / 1e6);
         for name in names {
+            // a board the user supplies is listed, not laid out nor bought
+            if notch.contains(SUPPLIED) {
+                supplied_names.push(name.clone());
+                continue;
+            }
             // A worktop, or solid timber (a base's frame): bought to length. A worktop in a sheet
             // material is laid out on the sheets like a board (#295).
             let sheet = crate::material::SHEETS.contains(&material.as_str());
@@ -1497,6 +1538,15 @@ Worktop stock,Thickness (mm),Length (mm),Count
         .map(|(name, _)| name.as_str())
         .filter(|name| !materials.iter().any(|m| m == name))
         .collect();
+    // Supplied entries that match no board: most likely a misspelt name
+    let unused_supplied: Vec<&str> = (params["supplied"].as_str().unwrap_or_default())
+        .split([';', '\n'])
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+        .zip(&supplied_used)
+        .filter(|(_, used)| !**used)
+        .map(|(e, _)| e)
+        .collect();
     let mut list = json!({
         "units": units,
         "worktop_stock": worktop_stock,
@@ -1513,6 +1563,8 @@ Worktop stock,Thickness (mm),Length (mm),Count
         "oversize": oversize,
         "hollow": hollow,
         "no_material": no_material,
+        "supplied": supplied_names,
+        "unused_supplied": unused_supplied,
         "unnamed": unnamed,
         "unused_sheet_sizes": unused,
         "worktops": worktops,
@@ -1555,6 +1607,20 @@ Worktop stock,Thickness (mm),Length (mm),Count
             "{} not laid out, too big for the sheet: {}",
             plural(big.len(), "part", "parts"),
             crate::some_names(&big, 120)
+        ));
+    }
+    if !supplied_names.is_empty() {
+        let names: Vec<&str> = supplied_names.iter().map(String::as_str).collect();
+        said.push(format!(
+            "{} supplied by you, listed but not laid out nor bought: {}",
+            plural(names.len(), "part", "parts"),
+            crate::some_names(&names, 120)
+        ));
+    }
+    if !unused_supplied.is_empty() {
+        said.push(format!(
+            "supplied entries matching no board: {}",
+            crate::some_names(&unused_supplied, 80)
         ));
     }
     if !unused.is_empty() {
