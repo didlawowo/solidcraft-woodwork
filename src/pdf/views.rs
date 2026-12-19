@@ -1,0 +1,1069 @@
+//! The two pages that open a PDF cut list: the whole piece of furniture seen from two corners
+//! and in three flat views with its overall sizes, then exploded with every board numbered by
+//! its row in the list, so that the list reads against the drawing.
+//!
+//! The boards are drawn as their boxes in the design (`inspect.measure`'s `bbox`, world mm),
+//! filled and outlined, the farthest first so that the nearer ones hide them. A board standing
+//! at an angle (an open door) is drawn as the box around it, square to the axes.
+
+use super::{escaped, width, wrap, GREY, H, INK, M, W};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::Write;
+
+/// A board as the views draw it: its box in world mm and its number in the list.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Board {
+    lo: [f64; 3],
+    hi: [f64; 3],
+    num: Option<usize>,
+    /// in a drawer (`<Cabinet> Drawer <n> …`): pulled out in the exploded view
+    drawer: bool,
+    /// its row's table in the list (material and thickness, `super::groups`): its colour in
+    /// the exploded view
+    tint: Option<usize>,
+}
+
+/// Where a view looks from: `toward` points from the model to the eye, `right` and `up` are the
+/// page's axes.
+struct Camera {
+    toward: [f64; 3],
+    right: [f64; 3],
+    up: [f64; 3],
+}
+
+const S2: f64 = std::f64::consts::SQRT_2;
+const S3: f64 = 1.732_050_807_568_877_2;
+const S6: f64 = 2.449_489_742_783_178;
+
+/// From the front, left and above: the front of the furniture (-Y) faces down and right.
+const FRONT_LEFT: Camera = Camera {
+    toward: [-1.0 / S3, -1.0 / S3, 1.0 / S3],
+    right: [1.0 / S2, -1.0 / S2, 0.0],
+    up: [1.0 / S6, 1.0 / S6, 2.0 / S6],
+};
+/// From the back, right and above.
+const BACK_RIGHT: Camera = Camera {
+    toward: [1.0 / S3, 1.0 / S3, 1.0 / S3],
+    right: [-1.0 / S2, 1.0 / S2, 0.0],
+    up: [-1.0 / S6, -1.0 / S6, 2.0 / S6],
+};
+const FRONT: Camera = Camera {
+    toward: [0.0, -1.0, 0.0],
+    right: [1.0, 0.0, 0.0],
+    up: [0.0, 0.0, 1.0],
+};
+/// From the left: the front is on the right.
+const LEFT: Camera = Camera {
+    toward: [-1.0, 0.0, 0.0],
+    right: [0.0, -1.0, 0.0],
+    up: [0.0, 0.0, 1.0],
+};
+const TOP: Camera = Camera {
+    toward: [0.0, 0.0, 1.0],
+    right: [1.0, 0.0, 0.0],
+    up: [0.0, 1.0, 0.0],
+};
+
+/// A face's colour by the axis it faces: the sides, the front and back, the tops. Light wood.
+const WOOD: [[f64; 3]; 3] = [[0.83, 0.73, 0.58], [0.90, 0.82, 0.68], [0.96, 0.92, 0.84]];
+
+/// The exploded view's colours, one a table of the list (material and thickness), on the faces
+/// seen from above: light, apart in hue, so that they print and the numbers stay readable.
+const TINTS: [[f64; 3]; 8] = [
+    [0.96, 0.88, 0.70],
+    [0.72, 0.84, 0.96],
+    [0.76, 0.91, 0.74],
+    [0.97, 0.76, 0.72],
+    [0.85, 0.78, 0.95],
+    [0.99, 0.92, 0.52],
+    [0.72, 0.92, 0.91],
+    [0.88, 0.88, 0.88],
+];
+
+/// How much darker a tinted face is by the axis it faces: the sides, the front and back, the tops.
+const SHADE: [f64; 3] = [0.84, 0.92, 1.0];
+
+/// The colour of table `k` of the list.
+pub(crate) fn tint(k: usize) -> [f64; 3] {
+    TINTS[k % TINTS.len()]
+}
+
+/// How far apart the exploded view sets the boards: each one's centre moves away from the
+/// whole's by this share of its distance, its size kept, so boards that touched no longer do.
+const EXPLODE: f64 = 0.85;
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// A page rectangle: left, bottom, width, height.
+#[derive(Clone, Copy)]
+struct Frame(f64, f64, f64, f64);
+
+/// The three sizes of a box, smallest first.
+fn sorted(mut sizes: [f64; 3]) -> [f64; 3] {
+    sizes.sort_by(f64::total_cmp);
+    sizes
+}
+
+/// Whether `name` is a drawer's board, `<Cabinet> Drawer <n> …`: a cabinet named `Tall Drawer`
+/// is not one.
+fn in_drawer(name: &str) -> bool {
+    (name.match_indices("Drawer ")).any(|(at, word)| {
+        let rest = &name[at + word.len()..];
+        name[..at].ends_with(' ') && rest.starts_with(|c: char| c.is_ascii_digit())
+    })
+}
+
+/// The boards of `list["_views"]` (name, `min` and `max` in world mm), numbered by the row of
+/// `list["parts"]` that names them; a body with no size is skipped. A name on several rows (two
+/// bodies of yours named alike, of other sizes) takes the row whose sizes are nearest its box's.
+fn boards(list: &Value) -> Vec<Board> {
+    let none = vec![];
+    // each name's rows, with the row's sizes sorted
+    type Rows = Vec<(usize, Option<[f64; 3]>)>;
+    let mut rows: HashMap<&str, Rows> = HashMap::new();
+    for (i, row) in list["parts"].as_array().unwrap_or(&none).iter().enumerate() {
+        let size = |key: &str| row[key].as_f64();
+        let sizes = (|| {
+            Some(sorted([
+                size("length")?,
+                size("width")?,
+                size("thickness")?,
+            ]))
+        })();
+        for name in row["parts"].as_array().unwrap_or(&none) {
+            if let Some(name) = name.as_str() {
+                let seen = rows.entry(name).or_default();
+                if seen.last().is_none_or(|&(at, _)| at != i + 1) {
+                    seen.push((i + 1, sizes));
+                }
+            }
+        }
+    }
+    let number = |name: &str, lo: [f64; 3], hi: [f64; 3]| {
+        let found = rows.get(name)?;
+        let boxed = sorted([0, 1, 2].map(|i| hi[i] - lo[i]));
+        let off = |sizes: &Option<[f64; 3]>| match sizes {
+            Some(s) => (0..3).map(|i| (s[i] - boxed[i]).abs()).sum::<f64>(),
+            None => f64::INFINITY,
+        };
+        (found.iter())
+            .min_by(|a, b| off(&a.1).total_cmp(&off(&b.1)))
+            .map(|&(num, _)| num)
+    };
+    // each row's table, by its number
+    let parts = list["parts"].as_array().unwrap_or(&none);
+    let groups = super::groups(parts);
+    let tables: HashMap<usize, usize> = (parts.iter().enumerate())
+        .filter_map(|(i, p)| {
+            let same =
+                |g: &&Value| g["material"] == p["material"] && g["thickness"] == p["thickness"];
+            Some((i + 1, groups.iter().position(same)?))
+        })
+        .collect();
+    let point =
+        |v: &Value| -> Option<[f64; 3]> { Some([v[0].as_f64()?, v[1].as_f64()?, v[2].as_f64()?]) };
+    (list["_views"].as_array().unwrap_or(&none).iter())
+        .filter_map(|b| {
+            let (lo, hi) = (point(&b["min"])?, point(&b["max"])?);
+            let name = b["name"].as_str().unwrap_or_default();
+            let num = number(name, lo, hi);
+            let drawer = in_drawer(name);
+            let tint = num.and_then(|n| tables.get(&n).copied());
+            Some(Board {
+                lo,
+                hi,
+                num,
+                drawer,
+                tint,
+            })
+        })
+        .collect()
+}
+
+/// The overall box of `boards`.
+fn extent(boards: &[Board]) -> ([f64; 3], [f64; 3]) {
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for b in boards {
+        for i in 0..3 {
+            lo[i] = lo[i].min(b.lo[i]);
+            hi[i] = hi[i].max(b.hi[i]);
+        }
+    }
+    (lo, hi)
+}
+
+/// The boards moved apart for the exploded view (`EXPLODE`), the drawers (front and box) pulled
+/// out of the front by the furniture's depth, so that their boards are not hidden in the cabinet.
+/// `boards` moved apart by `factor` (`EXPLODE` on the whole), the drawers pulled out.
+fn exploded(boards: &[Board], factor: f64) -> Vec<Board> {
+    let (lo, hi) = extent(boards);
+    let mid = [0, 1, 2].map(|i| (lo[i] + hi[i]) / 2.0);
+    let out = hi[1] - lo[1];
+    (boards.iter())
+        .map(|b| {
+            let mut shift = [0, 1, 2].map(|i| ((b.lo[i] + b.hi[i]) / 2.0 - mid[i]) * factor);
+            if b.drawer {
+                shift[1] -= out;
+            }
+            Board {
+                lo: [0, 1, 2].map(|i| b.lo[i] + shift[i]),
+                hi: [0, 1, 2].map(|i| b.hi[i] + shift[i]),
+                ..*b
+            }
+        })
+        .collect()
+}
+
+fn corners(b: &Board) -> [[f64; 3]; 8] {
+    std::array::from_fn(|k| [0, 1, 2].map(|i| if k >> i & 1 == 1 { b.hi[i] } else { b.lo[i] }))
+}
+
+/// The page box of `boards` seen by `cam`, unscaled: left, bottom, right, top.
+fn bounds(boards: &[Board], cam: &Camera) -> [f64; 4] {
+    let mut r = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    for p in boards.iter().flat_map(corners) {
+        let (u, v) = (dot(p, cam.right), dot(p, cam.up));
+        r = [r[0].min(u), r[1].min(v), r[2].max(u), r[3].max(v)];
+    }
+    r
+}
+
+/// The scale that fits `bounds` in `frame`.
+fn fit(bounds: [f64; 4], frame: Frame) -> f64 {
+    let (w, h) = (bounds[2] - bounds[0], bounds[3] - bounds[1]);
+    match (w > 0.0, h > 0.0) {
+        (true, true) => (frame.2 / w).min(frame.3 / h),
+        (true, false) => frame.2 / w,
+        (false, true) => frame.3 / h,
+        (false, false) => 1.0,
+    }
+}
+
+/// The order to draw `boards` in for `cam`, the farthest first. A board that lies wholly on the
+/// eye's side of another along an axis the view looks along can never be hidden by it, so it
+/// comes after; boards that overlap on the page with no such axis (their boxes cross) go by
+/// their centres' depth, as does a ring of boards that each hide the next.
+fn order(boards: &[Board], cam: &Camera) -> Vec<usize> {
+    const EPS: f64 = 0.05;
+    let n = boards.len();
+    let rects: Vec<[f64; 4]> = (boards.iter())
+        .map(|b| bounds(std::slice::from_ref(b), cam))
+        .collect();
+    // A flat view goes by the face it sees (a back in its groove stays behind the sides it sits
+    // between), a corner view by the centres.
+    let flat = cam.toward.iter().filter(|t| t.abs() > 1e-9).count() == 1;
+    let depth: Vec<f64> = (boards.iter())
+        .map(|b| match flat {
+            true => (0..3)
+                .map(|k| {
+                    cam.toward[k]
+                        * if cam.toward[k] > 0.0 {
+                            b.hi[k]
+                        } else {
+                            b.lo[k]
+                        }
+                })
+                .sum(),
+            false => dot([0, 1, 2].map(|i| (b.lo[i] + b.hi[i]) / 2.0), cam.toward),
+        })
+        .collect();
+    let mut after: Vec<Vec<usize>> = vec![Vec::new(); n]; // after[i]: drawn once i is
+    let mut waiting = vec![0usize; n];
+    for i in 0..n {
+        for j in i + 1..n {
+            let (a, b) = (rects[i], rects[j]);
+            if a[2] <= b[0] + EPS || b[2] <= a[0] + EPS || a[3] <= b[1] + EPS || b[3] <= a[1] + EPS
+            {
+                continue; // apart on the page
+            }
+            // every axis that parts them; two that disagree (boxes apart along both, crossing
+            // on the page) say nothing about which hides the other
+            let mut nears = (0..3)
+                .filter(|&k| cam.toward[k].abs() > 1e-9)
+                .filter_map(|k| {
+                    let eye = cam.toward[k] > 0.0;
+                    if boards[i].hi[k] <= boards[j].lo[k] + EPS {
+                        Some(if eye { j } else { i })
+                    } else if boards[j].hi[k] <= boards[i].lo[k] + EPS {
+                        Some(if eye { i } else { j })
+                    } else {
+                        None
+                    }
+                });
+            let near = nears
+                .next()
+                .filter(|&first| nears.all(|other| other == first));
+            if let Some(near) = near {
+                let far = if near == i { j } else { i };
+                after[far].push(near);
+                waiting[near] += 1;
+            }
+        }
+    }
+    let mut done = vec![false; n];
+    let mut out = Vec::with_capacity(n);
+    for _ in 0..n {
+        let farthest = |free: bool| {
+            (0..n)
+                .filter(|&i| !done[i] && (!free || waiting[i] == 0))
+                .min_by(|&a, &b| depth[a].total_cmp(&depth[b]))
+        };
+        let Some(next) = farthest(true).or_else(|| farthest(false)) else {
+            break;
+        };
+        done[next] = true;
+        out.push(next);
+        for &k in &after[next] {
+            waiting[k] = waiting[k].saturating_sub(1);
+        }
+    }
+    out
+}
+
+/// A drawing of `boards` seen by `cam`, its page box centred in `frame` at `scale`.
+struct Drawn {
+    ops: Vec<u8>,
+    /// each numbered board's anchor on the page, a point of it no later board covers, with its
+    /// number and its place in the boards drawn, in the order drawn
+    centres: Vec<(f64, f64, usize, usize)>,
+    /// the numbers of the boards wholly hidden by others in this view
+    hidden: Vec<usize>,
+}
+
+type Quad = [(f64, f64); 4];
+
+/// Whether `p` is inside the convex `quad` (corners in order round it, either way).
+fn inside(quad: &Quad, p: (f64, f64)) -> bool {
+    let mut sign = 0.0;
+    for k in 0..4 {
+        let (a, b) = (quad[k], quad[(k + 1) % 4]);
+        let cross = (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0);
+        if cross.abs() < 1e-9 {
+            continue;
+        }
+        if sign * cross < 0.0 {
+            return false;
+        }
+        sign = cross;
+    }
+    sign != 0.0
+}
+
+/// Points spread over `quad`, its middle first.
+fn samples(quad: &Quad) -> Vec<(f64, f64)> {
+    let at = |s: f64, t: f64| {
+        let mix =
+            |a: (f64, f64), b: (f64, f64), k: f64| (a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k);
+        mix(mix(quad[0], quad[1], s), mix(quad[3], quad[2], s), t)
+    };
+    let mut out = vec![at(0.5, 0.5)];
+    for s in [0.2, 0.35, 0.5, 0.65, 0.8] {
+        for t in [0.2, 0.35, 0.5, 0.65, 0.8] {
+            out.push(at(s, t));
+        }
+    }
+    out
+}
+
+/// `boards` seen by `cam`, `scale` points a mm, centred in `frame`; `tinted`, each in its
+/// table's colour (`tint`), else in light wood.
+/// Where a point of `boards` drawn by `draw` goes on the page.
+fn on_page(
+    boards: &[Board],
+    cam: &Camera,
+    frame: Frame,
+    scale: f64,
+) -> impl Fn([f64; 3]) -> (f64, f64) {
+    let all = bounds(boards, cam);
+    let (cx, cy) = ((all[0] + all[2]) / 2.0, (all[1] + all[3]) / 2.0);
+    let (fx, fy) = (frame.0 + frame.2 / 2.0, frame.1 + frame.3 / 2.0);
+    let (right, up) = (cam.right, cam.up);
+    move |p: [f64; 3]| {
+        (
+            fx + (dot(p, right) - cx) * scale,
+            fy + (dot(p, up) - cy) * scale,
+        )
+    }
+}
+
+fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64, tinted: bool) -> Drawn {
+    let page = on_page(boards, cam, frame, scale);
+    let mut drawn = Drawn {
+        ops: b"0.22 G 0.45 w 1 j\n".to_vec(),
+        centres: Vec::new(),
+        hidden: Vec::new(),
+    };
+    // each board's faces as drawn, in the order drawn
+    let mut faces: Vec<Vec<Quad>> = Vec::new();
+    let order = order(boards, cam);
+    for &i in &order {
+        let b = &boards[i];
+        let mut own = Vec::new();
+        for axis in 0..3 {
+            let side = cam.toward[axis];
+            if side.abs() < 1e-9 {
+                continue;
+            }
+            // the face on the eye's side, its corners in order round it
+            let at = if side > 0.0 { b.hi[axis] } else { b.lo[axis] };
+            let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+            let quad = [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(a, c)| {
+                let mut p = [0.0; 3];
+                p[axis] = at;
+                p[u] = if a == 1 { b.hi[u] } else { b.lo[u] };
+                p[v] = if c == 1 { b.hi[v] } else { b.lo[v] };
+                page(p)
+            });
+            own.push(quad);
+            let [r, g, bl] = match (tinted, b.tint) {
+                (true, Some(k)) => tint(k).map(|c| c * SHADE[axis]),
+                _ => WOOD[axis],
+            };
+            let _ = write!(drawn.ops, "{r} {g} {bl} rg ");
+            for (k, (x, y)) in quad.iter().enumerate() {
+                let op = if k == 0 { "m" } else { "l" };
+                let _ = write!(drawn.ops, "{x:.2} {y:.2} {op} ");
+            }
+            drawn.ops.extend_from_slice(b"h B\n");
+        }
+        faces.push(own);
+    }
+    // A number goes on a point of its board that the boards drawn later leave in sight, the
+    // middle of its biggest face first; a board with none in sight is listed as hidden.
+    for (k, &i) in order.iter().enumerate() {
+        let Some(num) = boards[i].num else {
+            continue;
+        };
+        let area = |q: &Quad| {
+            let (a, b, c) = (q[0], q[1], q[3]);
+            ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs()
+        };
+        let mut own = faces[k].clone();
+        own.sort_by(|a, b| area(b).total_cmp(&area(a)));
+        let later = &faces[k + 1..];
+        let seen =
+            (own.iter().flat_map(samples)).find(|&p| !later.iter().flatten().any(|q| inside(q, p)));
+        match seen {
+            Some((x, y)) => drawn.centres.push((x, y, num, i)),
+            None => drawn.hidden.push(num),
+        }
+    }
+    drawn
+}
+
+/// Text in WinAnsi at `x`, `y`, turned a quarter to read upwards when `up`.
+fn label(x: f64, y: f64, size: f64, bold: bool, grey: f64, text: &str, up: bool) -> Vec<u8> {
+    let font = if bold { 2 } else { 1 };
+    let at = match up {
+        true => format!("0 1 -1 0 {x:.1} {y:.1} Tm"),
+        false => format!("{x:.1} {y:.1} Td"),
+    };
+    let mut ops = format!("BT /F{font} {size} Tf {grey} g {at} (").into_bytes();
+    ops.extend(escaped(text));
+    ops.extend_from_slice(b") Tj ET\n");
+    ops
+}
+
+/// A length as the list shows it: mm to the unit, or inches as text.
+fn length(mm: f64, imperial: bool) -> String {
+    match imperial {
+        true => format!("{} in", crate::cutlist::inches(mm)),
+        false => format!("{}", (mm * 10.0).round() / 10.0).replace('.', ","),
+    }
+}
+
+/// A dimension line from `a` to `b` (page points) with its ticks and `text`: under the drawing
+/// when it runs across the page, left of it when it runs up.
+fn dimension(ops: &mut Vec<u8>, a: (f64, f64), b: (f64, f64), text: &str) {
+    let across = (a.1 - b.1).abs() < 1e-6;
+    let _ = writeln!(
+        ops,
+        "{GREY} G 0.5 w {:.2} {:.2} m {:.2} {:.2} l S",
+        a.0, a.1, b.0, b.1
+    );
+    for p in [a, b] {
+        let (dx, dy) = if across { (0.0, 3.0) } else { (3.0, 0.0) };
+        let _ = writeln!(
+            ops,
+            "{:.2} {:.2} m {:.2} {:.2} l S",
+            p.0 - dx,
+            p.1 - dy,
+            p.0 + dx,
+            p.1 + dy
+        );
+    }
+    let w = width(text, 7.5);
+    ops.extend(match across {
+        true => label(
+            (a.0 + b.0 - w) / 2.0,
+            a.1 - 10.0,
+            7.5,
+            false,
+            INK,
+            text,
+            false,
+        ),
+        false => label(
+            a.0 - 3.5,
+            (a.1 + b.1 - w) / 2.0,
+            7.5,
+            false,
+            INK,
+            text,
+            true,
+        ),
+    });
+}
+
+/// The rule and title at the head of a view page, as the list's first page has them.
+fn head(ops: &mut Vec<u8>, title: &str, note: &str) {
+    let _ = writeln!(
+        ops,
+        "0.55 0.38 0.22 RG 2.5 w {M} {} m {} {} l S",
+        H - M,
+        M + 72.0,
+        H - M
+    );
+    ops.extend(label(M, H - M - 34.0, 20.0, true, INK, title, false));
+    for (k, line) in wrap(note, 9.0, W - 2.0 * M).iter().enumerate() {
+        let y = H - M - 50.0 - 11.0 * k as f64;
+        ops.extend(label(M, y, 9.0, false, GREY, line, false));
+    }
+}
+
+/// A view's name, centred under `frame`.
+fn caption(ops: &mut Vec<u8>, frame: Frame, text: &str) {
+    let x = frame.0 + (frame.2 - width(text, 8.5) * 1.06) / 2.0;
+    ops.extend(label(x, frame.1 - 14.0, 8.5, true, GREY, text, false));
+}
+
+/// Page 1: two corners above; below, drawn to one scale as a plan in European projection, the
+/// front, the left side on its right and the top under it, with the overall sizes.
+fn overview(boards: &[Board], title: &str, imperial: bool) -> Vec<u8> {
+    let (lo, hi) = extent(boards);
+    let size = |i: usize| length(hi[i] - lo[i], imperial);
+    let unit = if imperial { "" } else { " mm" };
+    let mut ops = Vec::new();
+    head(
+        &mut ops,
+        &format!("{title} — Vue d'ensemble"),
+        &format!(
+            "Hors tout : largeur {} × profondeur {} × hauteur {}{unit}. Les numéros des pièces sont \
+             sur la vue éclatée, page suivante.",
+            size(0),
+            size(1),
+            size(2)
+        ),
+    );
+    let gap = 16.0;
+    let half = (W - 2.0 * M - gap) / 2.0;
+    for (k, (cam, name)) in [
+        (&FRONT_LEFT, "Avant gauche"),
+        (&BACK_RIGHT, "Arrière droite"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let frame = Frame(M + k as f64 * (half + gap), 440.0, half, 290.0);
+        let scale = fit(bounds(boards, cam), frame);
+        ops.extend(draw(boards, cam, frame, scale, false).ops);
+        caption(&mut ops, frame, name);
+    }
+    // the plan: room left of each view for its height, under it for its width and name
+    let [x, y, z] = [0, 1, 2].map(|i| (hi[i] - lo[i]).max(1.0));
+    let (side, under, between) = (24.0, 34.0, 30.0);
+    let (left, bottom, top) = (M + side, M + under, 400.0);
+    let scale = ((W - M - left - between - side) / (x + y)).min((top - bottom - under) / (z + y));
+    let (fw, depth, fh) = (x * scale, y * scale, z * scale);
+    let row = bottom + depth + under;
+    let views = [
+        (&FRONT, "Face", Frame(left, row, fw, fh), (0, 2)),
+        (
+            &LEFT,
+            "Côté gauche",
+            Frame(left + fw + between + side, row, depth, fh),
+            (1, 2),
+        ),
+        (&TOP, "Dessus", Frame(left, bottom, fw, depth), (0, 1)),
+    ];
+    for (cam, name, frame, (across, up)) in views {
+        ops.extend(draw(boards, cam, frame, scale, false).ops);
+        let (x0, y0) = (frame.0, frame.1);
+        let (x1, y1) = (x0 + frame.2, y0 + frame.3);
+        dimension(&mut ops, (x0, y0 - 8.0), (x1, y0 - 8.0), &size(across));
+        dimension(&mut ops, (x0 - 8.0, y0), (x0 - 8.0, y1), &size(up));
+        caption(&mut ops, Frame(x0, y0 - 14.0, frame.2, 0.0), name);
+    }
+    ops
+}
+
+/// A disc of radius `r` round `x`, `y`, white with a dark rim.
+fn disc(ops: &mut Vec<u8>, x: f64, y: f64, r: f64) {
+    let k = r * 0.552_284_75; // a quarter circle as a Bézier curve
+    let _ = writeln!(
+        ops,
+        "1 g {INK} G 0.6 w {:.2} {y:.2} m \
+         {:.2} {:.2} {:.2} {:.2} {x:.2} {:.2} c \
+         {:.2} {:.2} {:.2} {:.2} {:.2} {y:.2} c \
+         {:.2} {:.2} {:.2} {:.2} {x:.2} {:.2} c \
+         {:.2} {:.2} {:.2} {:.2} {:.2} {y:.2} c B",
+        x + r,
+        x + r,
+        y + k,
+        x + k,
+        y + r,
+        y + r,
+        x - k,
+        y + r,
+        x - r,
+        y + k,
+        x - r,
+        x - r,
+        y - k,
+        x - k,
+        y - r,
+        y - r,
+        x + k,
+        y - r,
+        x + r,
+        y - k,
+        x + r,
+    );
+}
+
+/// Page 2: the boards moved apart, each with its number in a disc; a disc that would cover
+/// another moves aside on a short leader.
+/// The colours of the exploded view, one a table of the list (`tables`: its heading's words),
+/// in rows across the foot of the page from `y` down; the baseline of the last row.
+fn legend(ops: &mut Vec<u8>, tables: &[String], y: f64) -> f64 {
+    let (mut x, mut y) = (M, y);
+    for (k, text) in tables.iter().enumerate() {
+        let wide = 13.0 + width(text, 8.0) + 16.0;
+        if x > M && x + wide > W - M {
+            (x, y) = (M, y - 13.0);
+        }
+        let [r, g, b] = tint(k);
+        let _ = writeln!(
+            ops,
+            "{r} {g} {b} rg {GREY} G 0.5 w {x:.1} {:.1} 9 9 re B",
+            y - 1.5
+        );
+        ops.extend(label(x + 13.0, y, 8.0, false, INK, text, false));
+        x += wide;
+    }
+    y
+}
+
+/// The bubbles of numbers that sit closer than this (points) to each other on a page are hard
+/// to tell apart: past `CROWDED` of them about one, their boards are drawn again in a detail.
+const NEAR: f64 = 26.0;
+const CROWDED: usize = 2;
+/// The fewest boards a detail is drawn for, and the most details.
+const DETAIL_BOARDS: usize = 5;
+const DETAILS: usize = 3;
+/// How far apart a detail sets its boards: further than the whole, its boards being few.
+const DETAIL_EXPLODE: f64 = 1.8;
+
+/// The numbers' bubbles at `anchors` (x, y, number): each on its anchor, else, to keep clear of
+/// those already set, moved aside on a short leader.
+fn bubbles(ops: &mut Vec<u8>, anchors: &[(f64, f64, String)]) {
+    let mut placed: Vec<(f64, f64, f64)> = Vec::new();
+    for (x, y, text) in anchors {
+        let (x, y) = (*x, *y);
+        let r = (width(text, 7.5) / 2.0 + 3.0).max(6.0);
+        let free = |px: f64, py: f64| {
+            (placed.iter()).all(|&(qx, qy, qr)| (px - qx).hypot(py - qy) > r + qr + 1.0)
+        };
+        let mut at = (x, y);
+        'search: for ring in [0.0, 18.0, 32.0, 46.0] {
+            for step in 0..8 {
+                let a = step as f64 * std::f64::consts::FRAC_PI_4 + std::f64::consts::FRAC_PI_8;
+                let p = (x + ring * a.cos(), y + ring * a.sin());
+                if free(p.0, p.1) {
+                    at = p;
+                    break 'search;
+                }
+                if ring == 0.0 {
+                    break;
+                }
+            }
+        }
+        if (at.0 - x).hypot(at.1 - y) > 0.5 {
+            let _ = writeln!(
+                ops,
+                "{INK} G 0.4 w {x:.2} {y:.2} m {:.2} {:.2} l S {INK} g {:.2} {:.2} 1.2 1.2 re f",
+                at.0,
+                at.1,
+                x - 0.6,
+                y - 0.6
+            );
+        }
+        disc(ops, at.0, at.1, r);
+        let x = at.0 - width(text, 7.5) * 0.53;
+        ops.extend(label(x, at.1 - 2.7, 7.5, true, INK, text, false));
+        placed.push((at.0, at.1, r));
+    }
+}
+
+/// The groups of boards whose numbers crowd each other at `anchors` (x, y, number, board), each
+/// grown to the numbered boards that lie within its boxes in the design, the biggest first.
+fn crowds(boards: &[Board], anchors: &[(f64, f64, usize, usize)]) -> Vec<Vec<usize>> {
+    let near = |a: &(f64, f64, usize, usize), b: &(f64, f64, usize, usize)| {
+        (a.0 - b.0).hypot(a.1 - b.1) < NEAR
+    };
+    let crowded: Vec<usize> = (0..anchors.len())
+        .filter(|&k| (anchors.iter()).filter(|o| near(o, &anchors[k])).count() > CROWDED)
+        .collect();
+    // crowded bubbles a little apart still make one crowd
+    let mut group = vec![usize::MAX; anchors.len()];
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for &k in &crowded {
+        if group[k] != usize::MAX {
+            continue;
+        }
+        group[k] = groups.len();
+        let (mut members, mut next) = (vec![k], 0);
+        while next < members.len() {
+            let a = anchors[members[next]];
+            for &o in &crowded {
+                if group[o] == usize::MAX
+                    && (a.0 - anchors[o].0).hypot(a.1 - anchors[o].1) < 1.6 * NEAR
+                {
+                    group[o] = groups.len();
+                    members.push(o);
+                }
+            }
+            next += 1;
+        }
+        groups.push(members.iter().map(|&m| anchors[m].3).collect());
+    }
+    let mut details: Vec<Vec<usize>> = Vec::new();
+    for members in groups {
+        let set: Vec<Board> = members.iter().map(|&i| boards[i]).collect();
+        let (lo, hi) = extent(&set);
+        let within = |b: &Board| (0..3).all(|i| b.lo[i] >= lo[i] - 1.0 && b.hi[i] <= hi[i] + 1.0);
+        let all: Vec<usize> = (0..boards.len())
+            .filter(|&i| boards[i].num.is_some() && within(&boards[i]))
+            .filter(|i| !details.iter().flatten().any(|d| d == i))
+            .collect();
+        if all.len() >= DETAIL_BOARDS {
+            details.push(all);
+        }
+    }
+    details.sort_by_key(|d| std::cmp::Reverse(d.len()));
+    details.truncate(DETAILS);
+    details
+}
+
+/// Under a drawing: the numbers of the boards hidden in it, but those shown or in a detail.
+fn hidden_list(ops: &mut Vec<u8>, drawn: &Drawn, shown_elsewhere: &[usize]) {
+    let mut hidden = drawn.hidden.clone();
+    hidden.sort_unstable();
+    hidden.dedup();
+    hidden.retain(|n| !drawn.centres.iter().any(|c| c.2 == *n) && !shown_elsewhere.contains(n));
+    if hidden.is_empty() {
+        return;
+    }
+    let list: Vec<String> = hidden.iter().map(|n| n.to_string()).collect();
+    let text = format!("Cachées par d'autres dans cette vue : {}.", list.join(", "));
+    for (k, line) in wrap(&text, 8.5, W - 2.0 * M).iter().enumerate() {
+        ops.extend(label(
+            M,
+            M + 14.0 - 10.0 * k as f64,
+            8.5,
+            false,
+            GREY,
+            line,
+            false,
+        ));
+    }
+}
+
+/// The drawing frame of an exploded page, under its head and above its legend, after the legend.
+fn exploded_frame(ops: &mut Vec<u8>, tables: &[String]) -> Frame {
+    let top = M + 30.0 + 13.0 * (tables.len().saturating_sub(1) / 3) as f64;
+    if !tables.is_empty() {
+        legend(ops, tables, top);
+    }
+    let bottom = if tables.is_empty() {
+        M + 20.0
+    } else {
+        top + 16.0
+    };
+    Frame(M + 10.0, bottom, W - 2.0 * M - 20.0, H - M - 80.0 - bottom)
+}
+
+/// The detail's letter: A, B, C.
+fn letter(k: usize) -> char {
+    char::from(b'A' + (k % 26) as u8)
+}
+
+/// The exploded view, then a page for each detail: a crowd of small boards whose numbers would
+/// tread on each other, drawn again bigger and further apart, framed on the view with its letter.
+fn exploded_pages(boards: &[Board], title: &str, tables: &[String], first: usize) -> Vec<Vec<u8>> {
+    let parts = exploded(boards, EXPLODE);
+    let mut ops = Vec::new();
+    head(
+        &mut ops,
+        &format!("{title} — Vue éclatée"),
+        "Chaque pièce porte le numéro de sa ligne dans la liste de débit (colonne N°) : les pièces \
+         identiques partagent le même.",
+    );
+    let frame = exploded_frame(&mut ops, tables);
+    let scale = fit(bounds(&parts, &FRONT_LEFT), frame);
+    let drawn = draw(&parts, &FRONT_LEFT, frame, scale, true);
+    ops.extend(&drawn.ops);
+    let details = crowds(&parts, &drawn.centres);
+    let in_detail = |i: usize| details.iter().flatten().any(|&d| d == i);
+    // a framed detail, its letter and its page on the view
+    let page = on_page(&parts, &FRONT_LEFT, frame, scale);
+    for (k, detail) in details.iter().enumerate() {
+        let set: Vec<Board> = detail.iter().map(|&i| parts[i]).collect();
+        let corners: Vec<(f64, f64)> = set.iter().flat_map(corners).map(&page).collect();
+        let (x0, y0) = corners.iter().fold((f64::INFINITY, f64::INFINITY), |a, p| {
+            (a.0.min(p.0), a.1.min(p.1))
+        });
+        let (x1, y1) = corners
+            .iter()
+            .fold((f64::NEG_INFINITY, f64::NEG_INFINITY), |a, p| {
+                (a.0.max(p.0), a.1.max(p.1))
+            });
+        let (x0, y0, x1, y1) = (x0 - 4.0, y0 - 4.0, x1 + 4.0, y1 + 4.0);
+        let _ = writeln!(
+            ops,
+            "0.55 0.38 0.22 RG 1 w [4 3] 0 d {x0:.2} {y0:.2} {:.2} {:.2} re S [] 0 d",
+            x1 - x0,
+            y1 - y0
+        );
+        let text = format!("Détail {}, page {}", letter(k), first + 1 + k);
+        let _ = writeln!(
+            ops,
+            "1 g {:.2} {:.2} {:.2} 11 re f",
+            x0,
+            y1,
+            width(&text, 8.0) * 1.06 + 6.0
+        );
+        ops.extend(label(x0 + 3.0, y1 + 2.5, 8.0, true, INK, &text, false));
+    }
+    let anchors: Vec<(f64, f64, String)> = (drawn.centres.iter())
+        .filter(|c| !in_detail(c.3))
+        .map(|c| (c.0, c.1, c.2.to_string()))
+        .collect();
+    let detailed: Vec<usize> = (details.iter().flatten())
+        .filter_map(|&i| parts[i].num)
+        .collect();
+    hidden_list(&mut ops, &drawn, &detailed);
+    bubbles(&mut ops, &anchors);
+    let mut pages = vec![ops];
+    // each detail from the design's boards, exploded among themselves
+    for (k, detail) in details.iter().enumerate() {
+        let set: Vec<Board> = detail.iter().map(|&i| boards[i]).collect();
+        let set = exploded(&set, DETAIL_EXPLODE);
+        let mut ops = Vec::new();
+        head(
+            &mut ops,
+            &format!("{title} — Détail {}", letter(k)),
+            &format!(
+                "La zone encadrée {} de la vue éclatée, agrandie : ses pièces, numérotées comme \
+                 dans la liste de débit.",
+                letter(k)
+            ),
+        );
+        let frame = exploded_frame(&mut ops, tables);
+        let scale = fit(bounds(&set, &FRONT_LEFT), frame);
+        let drawn = draw(&set, &FRONT_LEFT, frame, scale, true);
+        ops.extend(&drawn.ops);
+        hidden_list(&mut ops, &drawn, &[]);
+        let anchors: Vec<(f64, f64, String)> = (drawn.centres.iter())
+            .map(|c| (c.0, c.1, c.2.to_string()))
+            .collect();
+        bubbles(&mut ops, &anchors);
+        pages.push(ops);
+    }
+    pages
+}
+
+/// The view pages for `list`, none when it carries no boards to draw (`_views`).
+pub(crate) fn pages(list: &Value, title: &str) -> Vec<Vec<u8>> {
+    let boards = boards(list);
+    if boards.is_empty() {
+        return Vec::new();
+    }
+    let imperial = list["units"] == "in";
+    let parts = list["parts"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let units = list["units"].as_str().unwrap_or("mm");
+    let tables: Vec<String> = (super::groups(parts).iter())
+        .map(|g| {
+            let material = match g["material"].as_str().unwrap_or("") {
+                "" => "Sans matériau".to_string(),
+                m => super::fr::material(m),
+            };
+            let thick = format!("{} {units}", super::fr::num(&g["thickness"]));
+            // a material named by its thickness (`Fond 5 mm`) is not told it twice
+            match material.contains(&thick) {
+                true => material,
+                false => format!("{material} {thick}"),
+            }
+        })
+        .collect();
+    let mut pages = vec![overview(&boards, title, imperial)];
+    pages.extend(exploded_pages(&boards, title, &tables, 2));
+    pages
+}
+
+/// The boards the views draw, as `cutlist`'s entry hands them on in `_views`: each listed body's
+/// name and box.
+pub fn of(bodies: &Value) -> Value {
+    let all = bodies.as_array().into_iter().flatten();
+    json!(all
+        .filter(|b| b["bbox"]["min"].is_array() && b["bbox"]["max"].is_array())
+        // as the cut list: no feet, casters or glass
+        .filter(|b| {
+            let name = b["name"].as_str().unwrap_or("");
+            !crate::fittings::is_foot(name) && !crate::fittings::is_glass(name)
+        })
+        .map(|b| json!({"name": b["name"], "min": b["bbox"]["min"], "max": b["bbox"]["max"]}))
+        .collect::<Vec<_>>())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn board(lo: [f64; 3], hi: [f64; 3], drawer: bool) -> Board {
+        let num = None;
+        Board {
+            lo,
+            hi,
+            num,
+            drawer,
+            tint: None,
+        }
+    }
+
+    #[test]
+    fn the_nearer_board_is_drawn_over_the_farther() {
+        // a door at the front and the back behind it, overlapping on the page
+        let door = board([0.0, -20.0, 0.0], [600.0, -2.0, 700.0], false);
+        let back = board([0.0, 500.0, 0.0], [600.0, 518.0, 700.0], false);
+        assert_eq!(order(&[door, back], &FRONT_LEFT), [1, 0]);
+        assert_eq!(order(&[door, back], &FRONT), [1, 0]);
+        assert_eq!(order(&[back, door], &BACK_RIGHT), [1, 0]);
+        // a shelf over the bottom, seen from above: the bottom first
+        let bottom = board([0.0, 0.0, 0.0], [600.0, 500.0, 18.0], false);
+        let shelf = board([0.0, 0.0, 300.0], [600.0, 500.0, 318.0], false);
+        assert_eq!(order(&[shelf, bottom], &TOP), [1, 0]);
+    }
+
+    #[test]
+    fn exploding_parts_boards_keeps_their_sizes_and_pulls_drawers_out() {
+        let left = board([0.0, 0.0, 0.0], [18.0, 500.0, 700.0], false);
+        let right = board([18.0, 0.0, 0.0], [36.0, 500.0, 700.0], false);
+        let drawer = board([0.0, 0.0, 0.0], [36.0, 500.0, 100.0], true);
+        let moved = exploded(&[left, right, drawer], EXPLODE);
+        assert!(moved[1].lo[0] - moved[0].hi[0] > 5.0, "{moved:?}");
+        for (was, now) in [left, right, drawer].iter().zip(&moved) {
+            for i in 0..3 {
+                assert!(((now.hi[i] - now.lo[i]) - (was.hi[i] - was.lo[i])).abs() < 1e-9);
+            }
+        }
+        // out of the front by the whole depth, plus the spread
+        assert!(moved[2].hi[1] <= drawer.hi[1] - 500.0, "{moved:?}");
+        assert!(moved[0].hi[1] > 0.0);
+    }
+
+    fn numbered(views: Value, parts: Value) -> Vec<Board> {
+        boards(&json!({"_views": views, "parts": parts}))
+    }
+
+    #[test]
+    fn two_bodies_named_alike_take_the_row_of_their_size() {
+        let row = |l: f64, w: f64| json!({"length": l, "width": w, "thickness": 18.0, "parts": ["Panneau"]});
+        let parts = json!([row(720.0, 560.0), {"length": 100.0, "width": 50.0, "thickness": 6.0, "parts": ["Other"]}, row(300.0, 200.0)]);
+        let views = json!([
+            {"name": "Panneau", "min": [0, 0, 0], "max": [300.0, 18.0, 200.0]},
+            {"name": "Panneau", "min": [0, 0, 0], "max": [18.0, 560.0, 720.0]},
+            {"name": "Nobody", "min": [0, 0, 0], "max": [1.0, 1.0, 1.0]},
+        ]);
+        let nums: Vec<Option<usize>> = numbered(views, parts).iter().map(|b| b.num).collect();
+        assert_eq!(nums, [Some(3), Some(1), None]);
+    }
+
+    #[test]
+    fn a_drawers_boards_and_not_a_cabinet_named_drawer() {
+        assert!(in_drawer("Cabinet Drawer 1 Front"));
+        assert!(in_drawer("Tall Drawer Drawer 2 Left"));
+        assert!(!in_drawer("Tall Drawer Side L"));
+        assert!(!in_drawer("Cabinet Drawers"));
+    }
+
+    #[test]
+    fn a_number_goes_where_its_board_shows_or_is_listed_as_hidden() {
+        let frame = Frame(0.0, 0.0, 400.0, 400.0);
+        // a small board right behind a big door, seen from the front: hidden
+        let mut back = board([100.0, 50.0, 100.0], [200.0, 68.0, 200.0], false);
+        back.num = Some(2);
+        let mut door = board([0.0, -20.0, 0.0], [600.0, -2.0, 700.0], false);
+        door.num = Some(1);
+        let drawn = draw(&[back, door], &FRONT, frame, 0.5, false);
+        assert_eq!(drawn.hidden, [2]);
+        assert_eq!(drawn.centres.iter().map(|c| c.2).collect::<Vec<_>>(), [1]);
+        // half behind a narrower door: its number on the half in sight
+        let mut narrow = board([0.0, -20.0, 0.0], [150.0, -2.0, 700.0], false);
+        narrow.num = Some(1);
+        let drawn = draw(&[back, narrow], &FRONT, frame, 1.0, false);
+        let shown = drawn.centres.iter().find(|c| c.2 == 2).copied();
+        let Some((x, ..)) = shown else {
+            panic!("{:?}", drawn.hidden)
+        };
+        // the page centre is the middle of 0..200 mm, at 200 pt: x 150 mm is at 150 pt
+        assert!(x > 150.0, "{x}");
+    }
+
+    #[test]
+    fn each_view_looks_as_its_name_says() {
+        let front = [0.0, -1.0, 0.0];
+        // European projection: the left side's view shows the front on the right, the top's at
+        // the bottom of the page, the corner view from the front left shows the front facing right
+        assert!(dot(front, LEFT.right) > 0.0 && dot(LEFT.toward, [-1.0, 0.0, 0.0]) > 0.0);
+        assert!(dot(front, TOP.up) < 0.0 && TOP.toward[2] > 0.0);
+        assert!(dot(front, FRONT_LEFT.right) > 0.0 && dot(front, FRONT_LEFT.toward) > 0.0);
+        assert!(dot(front, BACK_RIGHT.toward) < 0.0);
+        for cam in [&FRONT_LEFT, &BACK_RIGHT, &FRONT, &LEFT, &TOP] {
+            // right × up points to the eye: no view is a mirror
+            let (r, u) = (cam.right, cam.up);
+            let eye = [
+                r[1] * u[2] - r[2] * u[1],
+                r[2] * u[0] - r[0] * u[2],
+                r[0] * u[1] - r[1] * u[0],
+            ];
+            assert!((dot(eye, cam.toward) - 1.0).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn feet_and_glass_are_not_drawn() {
+        let bbox = json!({"min": [0, 0, 0], "max": [1, 1, 1]});
+        let bodies = json!([{"name": "Cabinet Side L", "bbox": bbox}, {"name": "Cabinet Leg 1", "bbox": bbox},
+                            {"name": "Cabinet Door L glass", "bbox": bbox}, {"name": "Cabinet Top"}]);
+        let names: Vec<Value> = of(&bodies)
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|b| b["name"].clone())
+            .collect();
+        assert_eq!(names, [json!("Cabinet Side L")]);
+    }
+}

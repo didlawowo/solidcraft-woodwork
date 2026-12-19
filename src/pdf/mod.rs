@@ -6,6 +6,7 @@ use serde_json::Value;
 
 mod fr;
 pub mod labels;
+pub mod views;
 
 const W: f64 = 595.0; // A4 in points
 const H: f64 = 842.0;
@@ -83,14 +84,21 @@ const SHADE: f64 = 0.955;
 fn text_ops(x: f64, y: f64, size: f64, bold: bool, grey: f64, text: &str) -> Vec<u8> {
     let font = if bold { 2 } else { 1 };
     let mut ops = format!("BT /F{font} {size} Tf {grey} g {x:.1} {y:.1} Td (").into_bytes();
-    for b in text.chars().map(byte) {
-        if matches!(b, b'(' | b')' | b'\\') {
-            ops.push(b'\\');
-        }
-        ops.push(b);
-    }
+    ops.extend(escaped(text));
     ops.extend(b") Tj ET\n");
     ops
+}
+
+/// `text` in WinAnsi, its brackets and backslashes escaped, to go between a string's brackets.
+fn escaped(text: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    for b in text.chars().map(byte) {
+        if matches!(b, b'(' | b')' | b'\\') {
+            out.push(b'\\');
+        }
+        out.push(b);
+    }
+    out
 }
 
 /// The pages' drawing operators, and how far down the current page is filled.
@@ -138,11 +146,26 @@ impl Doc {
     }
 
     fn heading(&mut self, text: &str, note: &str) {
+        self.tinted_heading(text, note, None);
+    }
+
+    /// A heading, after a square of `tint` when given: the colour of its boards in the exploded
+    /// view.
+    fn tinted_heading(&mut self, text: &str, note: &str, tint: Option<[f64; 3]>) {
         self.room(90.0); // the heading, its table's titles and a first row
         self.y -= 26.0;
-        self.text(M, self.y, 12.0, true, INK, text);
+        let mut left = M;
+        if let Some([r, g, b]) = tint {
+            self.raw(&format!(
+                "{r} {g} {b} rg {GREY} G 0.5 w {:.1} {:.1} 10 10 re B\n",
+                M,
+                self.y - 1.0
+            ));
+            left += 15.0;
+        }
+        self.text(left, self.y, 12.0, true, INK, text);
         // ponytail: bold is taken as 6 % wider than regular, close enough for a gap
-        let x = M + width(text, 12.0) * 1.06 + 5.0;
+        let x = left + width(text, 12.0) * 1.06 + 5.0;
         self.text(x, self.y, 8.5, false, GREY, note);
         self.y -= 12.0;
     }
@@ -226,6 +249,21 @@ impl Doc {
 }
 
 /// A number as the cut list shows it: `702`, `18.5`, or inches as text such as `23 1/4`.
+/// The list's tables, one per material and thickness: each the first row of its own, by
+/// material, then thickness (the rows come thinnest first), as the sheets to buy. The views
+/// colour a board by its table's place here.
+pub(crate) fn groups(parts: &[Value]) -> Vec<&Value> {
+    let mut groups: Vec<&Value> = Vec::new();
+    for p in parts {
+        let seen = |g: &&Value| g["material"] == p["material"] && g["thickness"] == p["thickness"];
+        if !groups.iter().any(seen) {
+            groups.push(p);
+        }
+    }
+    groups.sort_by_key(|g| g["material"].as_str().unwrap_or(""));
+    groups
+}
+
 pub(crate) fn shown(v: &Value) -> String {
     v.as_f64()
         .map_or_else(|| v.as_str().unwrap_or("").into(), |n| n.to_string())
@@ -360,32 +398,28 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     // One table per material and thickness, in the order of the sheets to buy.
     let cols = [
         ("COUPÉ", M + 4.0, false, false),
-        ("QTÉ", M + 52.0, true, false),
-        ("LONGUEUR", M + 110.0, true, true),
-        ("LARGEUR", M + 160.0, true, true),
-        ("ÉP.", M + 200.0, true, false),
+        ("N°", M + 44.0, true, true),
+        ("QTÉ", M + 70.0, true, false),
+        ("LONGUEUR", M + 118.0, true, true),
+        ("LARGEUR", M + 164.0, true, true),
+        ("ÉP.", M + 202.0, true, false),
         ("FIL", M + 212.0, false, false),
         ("CHANTS", M + 244.0, false, true),
         ("PIÈCES", M + 284.0, false, false),
     ];
-    // Material, then thickness (the rows come thinnest first), as the sheets to buy.
-    let mut groups: Vec<&Value> = Vec::new();
-    for p in parts {
-        let seen = |g: &&Value| g["material"] == p["material"] && g["thickness"] == p["thickness"];
-        if !groups.iter().any(seen) {
-            groups.push(p);
-        }
-    }
-    groups.sort_by_key(|g| g["material"].as_str().unwrap_or(""));
-    for sheet in groups {
+    let tinted = !list["_views"].as_array().is_none_or(Vec::is_empty);
+    for (k, sheet) in groups(parts).into_iter().enumerate() {
         let same =
             |p: &&Value| p["material"] == sheet["material"] && p["thickness"] == sheet["thickness"];
-        let rows: Vec<Vec<String>> = (parts.iter().filter(same))
-            .map(|p| {
+        // a row's number is its place in the whole list, as on the views and the diagrams
+        let rows: Vec<Vec<String>> = (parts.iter().enumerate())
+            .filter(|(_, p)| same(p))
+            .map(|(i, p)| {
                 let names = p["parts"].as_array().unwrap_or(&none);
                 let names: Vec<&str> = names.iter().filter_map(Value::as_str).collect();
                 vec![
                     String::new(),
+                    (i + 1).to_string(),
                     shown(&p["qty"]),
                     fr::num(&p["length"]),
                     fr::num(&p["width"]),
@@ -413,7 +447,8 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         };
         let heading = format!("{material} — {} {units}", fr::num(&sheet["thickness"]));
         let pieces_word = fr::plural(pieces, "pièce", "pièces");
-        doc.heading(&heading, &format!("({pieces} {pieces_word})"));
+        let note = format!("({pieces} {pieces_word})");
+        doc.tinted_heading(&heading, &note, tinted.then(|| views::tint(k)));
         doc.table(&cols, &rows, true);
     }
 
@@ -618,6 +653,8 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
     if diagrams {
         cutting_diagrams(&mut doc, list);
     }
+    // the furniture drawn whole and exploded, numbered as the list, before it
+    doc.pages.splice(0..0, views::pages(list, title));
     doc.number(title);
     assemble(&doc.pages)
 }
