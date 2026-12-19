@@ -3055,6 +3055,17 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             let files: Vec<&str> = (stored["blobs"].as_array().into_iter().flatten())
                 .filter_map(|b| b["name"].as_str())
                 .collect();
+            // A board of the user's standing at an angle (a door drawn open) is measured by
+            // its faces, so that it is listed at its size rather than left out.
+            let mut measure = measure;
+            for name in cutlist::tilted(&measure, &cutlist::left_out(&measure, &files)) {
+                let faces = run("model.faces", json!({"body": name}));
+                let edges = run("model.edges", json!({"body": name}));
+                if let (Ok(faces), Ok(edges)) = (faces, edges) {
+                    cutlist::straighten(&mut measure, &name, &faces, &edges);
+                }
+            }
+            let measure = measure;
             let ours = json!({"bodies": cutlist::our_bodies(&measure, &files)});
             // The bodies the cut list leaves out are named, so that nothing disappears
             // without notice (#340): a body the user added is not one of ours.

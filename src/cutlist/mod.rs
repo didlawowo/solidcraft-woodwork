@@ -334,6 +334,103 @@ fn kind_of(body: &Value) -> Option<Theirs> {
     shape_of(body)
 }
 
+/// The bodies of the user's own (`left_out`'s) with a material of their own that their box does
+/// not tell (`shape_of`): a board standing at an angle (a door drawn open, a frame turned with
+/// it) fills too little of its box. Their faces and edges may tell them (`straighten`).
+pub fn tilted(measure: &Value, left_out: &[&str]) -> Vec<String> {
+    let bodies = measure["bodies"].as_array().into_iter().flatten();
+    bodies
+        .filter(|b| b["name"].as_str().is_some_and(|n| left_out.contains(&n)))
+        .filter(|b| {
+            let name = b["name"].as_str().unwrap_or_default();
+            !crate::fittings::is_foot(name) && !crate::fittings::is_glass(name)
+        })
+        .filter(|b| has_material(b) && shape_of(b).is_none())
+        .filter_map(|b| b["name"].as_str().map(String::from))
+        .collect()
+}
+
+/// `name`'s box in `measure` set from its faces and edges (`model.faces`', `model.edges`'
+/// replies): the two square directions its flat faces take, the most face first, and the one
+/// square to both, the body's extent along each from its edges' ends, laid along the axes
+/// nearest them around its centre. A mitred end has no face square to its length: the third
+/// direction is found all the same. A body that is no board at an angle (no two such
+/// directions, or filling less than 80 % of the box they make) keeps its box. Returns whether
+/// it was set.
+pub fn straighten(measure: &mut Value, name: &str, faces: &Value, edges: &Value) -> bool {
+    let faces = faces.get("faces").unwrap_or(faces);
+    let edges = edges.get("edges").unwrap_or(edges);
+    let vec3 = |v: &Value| Some([v[0].as_f64()?, v[1].as_f64()?, v[2].as_f64()?]);
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    // each direction (either way) and its faces' area
+    let mut dirs: Vec<([f64; 3], f64)> = Vec::new();
+    for f in faces.as_array().into_iter().flatten() {
+        let Some(n) = vec3(&f["plane_normal"]) else {
+            continue;
+        };
+        let area = f["area"].as_f64().unwrap_or(0.0);
+        match dirs.iter_mut().find(|d| dot(d.0, n).abs() > 0.999) {
+            Some(d) => d.1 += area,
+            None => dirs.push((n, area)),
+        }
+    }
+    dirs.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let Some(&(a, _)) = dirs.first() else {
+        return false;
+    };
+    let Some(&(b, _)) = dirs.iter().find(|d| dot(a, d.0).abs() < 0.01) else {
+        return false;
+    };
+    let c = [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ];
+    let ends: Vec<[f64; 3]> = (edges.as_array().into_iter().flatten())
+        .flat_map(|e| [vec3(&e["start"]), vec3(&e["end"])])
+        .flatten()
+        .collect();
+    let extent = |d: [f64; 3]| {
+        let along = ends.iter().map(|p| dot(d, *p));
+        let lo = along.clone().fold(f64::INFINITY, f64::min);
+        along.fold(f64::NEG_INFINITY, f64::max) - lo
+    };
+    let square = [a, b, c].map(|d| (d, extent(d)));
+    let Some(body) =
+        (measure["bodies"].as_array_mut().into_iter().flatten()).find(|body| body["name"] == name)
+    else {
+        return false;
+    };
+    // a board at an angle is symmetric enough: its centre is its bounding box's
+    let (Some(volume), Some(min), Some(max)) = (
+        body["volume_mm3"].as_f64(),
+        vec3(&body["bbox"]["min"]),
+        vec3(&body["bbox"]["max"]),
+    ) else {
+        return false;
+    };
+    let product: f64 = square.iter().map(|s| s.1).product();
+    if !product.is_finite() || product <= 0.0 || volume / product < 0.8 {
+        return false;
+    }
+    let centre = [0, 1, 2].map(|i| (min[i] + max[i]) / 2.0);
+    // each direction on the axis nearest it, the most face first
+    let mut sizes = [0.0; 3];
+    let mut used = [false; 3];
+    for (d, size) in &square {
+        let axis = (0..3)
+            .filter(|&i| !used[i])
+            .max_by(|&i, &j| d[i].abs().total_cmp(&d[j].abs()))
+            .unwrap_or(0);
+        used[axis] = true;
+        sizes[axis] = *size;
+    }
+    let min = [0, 1, 2].map(|i| centre[i] - sizes[i] / 2.0);
+    let max = [0, 1, 2].map(|i| centre[i] + sizes[i] / 2.0);
+    body["bbox"] = json!({"min": min, "max": max});
+    true
+}
+
 /// What a body's box and volume say it is (`kind_of`), whatever its material.
 fn shape_of(body: &Value) -> Option<Theirs> {
     let mut sides = [0.0; 3];

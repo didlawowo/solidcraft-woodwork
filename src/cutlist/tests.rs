@@ -1706,3 +1706,38 @@ fn a_supplied_material_is_listed_but_not_bought() {
     );
     assert_eq!(list["parts"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn a_board_standing_at_an_angle_is_measured_by_its_faces_and_edges() {
+    // a 600 x 60 x 19 board turned 30° about Z (a frame drawn with its door open): its box
+    // is far bigger than the board, its faces and edges give its size back
+    let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
+    let turn = |x: f64, y: f64, z: f64| [x * c - y * s, x * s + y * c, z];
+    let ends: Vec<[f64; 3]> = [0.0, 600.0]
+        .iter()
+        .flat_map(|&x| [0.0, 19.0].map(move |y| (x, y)))
+        .flat_map(|(x, y)| [0.0, 60.0].map(move |z| turn(x, y, z)))
+        .collect();
+    let edges =
+        json!({"edges": ends.iter().map(|p| json!({"start": p, "end": p})).collect::<Vec<_>>()});
+    let face = |n: [f64; 3], area: f64| json!({"plane_normal": n, "area": area});
+    let faces = json!({"faces": [
+        face(turn(0.0, 1.0, 0.0), 36000.0), face(turn(0.0, -1.0, 0.0), 36000.0),
+        face([0.0, 0.0, 1.0], 11400.0), face([0.0, 0.0, -1.0], 11400.0),
+    ]});
+    let lo = |i: usize| ends.iter().map(|p| p[i]).fold(f64::INFINITY, f64::min);
+    let hi = |i: usize| ends.iter().map(|p| p[i]).fold(f64::NEG_INFINITY, f64::max);
+    let mut measure = json!({"bodies": [{"name": "frame", "volume_mm3": 600.0 * 60.0 * 19.0,
+        "bbox": {"min": [lo(0), lo(1), lo(2)], "max": [hi(0), hi(1), hi(2)]}}]});
+    assert!(straighten(&mut measure, "frame", &faces, &edges));
+    let bbox = &measure["bodies"][0]["bbox"];
+    let mut sizes: Vec<f64> = (0..3)
+        .map(|i| bbox["max"][i].as_f64().unwrap() - bbox["min"][i].as_f64().unwrap())
+        .collect();
+    sizes.sort_by(f64::total_cmp);
+    assert!((sizes[0] - 19.0).abs() < 1e-6 && (sizes[1] - 60.0).abs() < 1e-6);
+    assert!((sizes[2] - 600.0).abs() < 1e-6, "{sizes:?}");
+    // a body that is no board (half its box empty) keeps its box
+    measure["bodies"][0]["volume_mm3"] = json!(300.0 * 60.0 * 19.0);
+    assert!(!straighten(&mut measure, "frame", &faces, &edges));
+}
