@@ -109,6 +109,23 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   off a quarter turn is right only for its turned boards. An L-shaped or diagonal corner
   shelf gets one front edge marked, not its two (or slanted) front edges. A material that is
   not ours has no grain (`material::GRAINED`).
+- PDF views (`pdf::views`): for a `.pdf` Save as (not labels), `lib.rs` puts the boards' boxes
+  (`pdf::views::of` over `inspect.measure`'s bodies: name, bbox `min` and `max`, no feet,
+  casters or glass, as the list) in `list["_views"]`, and `save` takes them out of the reply
+  before it answers. `views::pages` draws the two pages that open the PDF: each board as its
+  box (an open door is its axis-aligned box), in a painter's order (a pair parted along one
+  axis seen; two axes that disagree say nothing; else by depth, the seen face's in a flat
+  view, the centre's in a corner view). A board's number is the row of `parts` that names it
+  (a name on several rows takes the row whose sorted sizes are nearest its box's); its disc
+  goes on a point of its faces that no later-drawn face covers, else the number is listed
+  under the drawing as hidden. Drawers (`<Cabinet> Drawer <n> …`) are pulled out of the front
+  by the depth in the exploded view. The exploded view colours a board by its row's table
+  (`pdf::groups`, the list's order: `views::tint(k)`, shaded by the face's axis), and the
+  list's table headings carry the same colour when the PDF has views. A detail (`crowds`) is a
+  group of bubbles with more than `CROWDED` others within `NEAR` points, grown to the numbered
+  boards inside its boxes in the design; at least `DETAIL_BOARDS` of them, up to `DETAILS`
+  details. Its boards lose their bubbles on the exploded view, framed there, and are drawn on
+  a page after it, exploded among themselves by `DETAIL_EXPLODE`.
 - DXF (`dxf::holes`): `model.faces` answers in world coordinates, also for a moved cabinet, a
   door in its sub-component and an open door, so a board's own axes are taken from its flat
   faces (the biggest is the thickness), not from the bounding box. Face areas are of the

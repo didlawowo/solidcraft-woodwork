@@ -1495,6 +1495,8 @@ pub fn save(entry: &str, params: &Value, result: &mut Value, write: Write) -> Re
             "could not save {name}: {reason}. Saving needs a folder for cut lists, approved when the plugin is installed: install it again and enter a folder, or clear Save as"
         )
     };
+    // the boards' boxes for a PDF's views (`pdf::views`), never part of the reply
+    let views = (result.as_object_mut()).and_then(|list| list.remove("_views"));
     if let Some(name) = cutlist::file_name(entry, params)? {
         if params["format"] == "dxf" {
             let layouts = result["layouts"].as_array().cloned().unwrap_or_default();
@@ -1511,7 +1513,11 @@ pub fn save(entry: &str, params: &Value, result: &mut Value, write: Write) -> Re
         }
         let data = match name.to_lowercase().strip_suffix(".pdf") {
             _ if params["format"] == "labels" => pdf::labels::render(result),
-            Some(_) => pdf::render(result, &name[..name.len() - 4], params["diagrams"] != "no"),
+            Some(_) => {
+                let mut list = result.clone();
+                list["_views"] = views.unwrap_or_default();
+                pdf::render(&list, &name[..name.len() - 4], params["diagrams"] != "no")
+            }
             None => result["csv"]
                 .as_str()
                 .unwrap_or_default()
@@ -3145,6 +3151,13 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             params["_no_material"] = json!(no_material);
             let params = &params;
             let mut list = cutlist::cutlist(&boards, &local, imperial, params)?;
+            // The listed boards' boxes, for the views that open a PDF; `save` takes them out
+            // of the reply.
+            let pdf_file = cutlist::file_name(entry, params)?
+                .is_some_and(|name| name.to_lowercase().ends_with(".pdf"));
+            if pdf_file && params["format"] != "labels" {
+                list["_views"] = pdf::views::of(&boards["bodies"]);
+            }
             list["hardware"] = cutlist::hardware(&ours, &local, &design);
             if let Some(items) = list["hardware"].as_array_mut() {
                 items.extend(round_parts);

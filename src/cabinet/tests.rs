@@ -1857,13 +1857,19 @@ fn a_strip_runner_box_stands_at_the_cabinet_sides_and_reaches_the_strip_above() 
          + ((Cabinet_width - 2*Cabinet_thickness) - 2*Cabinet_runner_play) \
          - Cabinet_drawer_thickness - Cabinet_width/2"
     );
-    // the first drawer's sides up to just under the second drawer's strip: the front's pitch
-    // less the strip's height, the play under it and the bottom's board
+    // the first drawer's sides up to just under the second drawer's strip, which is level with
+    // the top of the first front (#444): the front's height less the box's lift over the
+    // cabinet's bottom and the strip, the play under the strip above and the bottom's board
     assert_eq!(
         left["height"],
-        "((((Cabinet_height - 0 mm - 2*0 mm - 3*Cabinet_reveal) / 2) + Cabinet_reveal) \
-         - Cabinet_strip_height - Cabinet_runner_play - Cabinet_drawer_bottom)"
+        "(((Cabinet_height - 0 mm - 2*0 mm - 3*Cabinet_reveal) / 2) \
+         - (Cabinet_thickness + 8 mm) - max(0 mm, Cabinet_strip_height - 8 mm) \
+         - Cabinet_runner_play - Cabinet_drawer_bottom)"
     );
+    // the second box has no board under it: its bottom goes up by the strip less the reveal
+    let second = named(&commands, "Cabinet Drawer 2 Bottom")["corner"][2].to_string();
+    let lift = "(8 mm - Cabinet_reveal) + max(0 mm, Cabinet_strip_height - 8 mm)";
+    assert!(second.contains(lift), "{second}");
     // the top drawer's sides up to just under the top, or the rail above the drawers
     let top = named(&commands, "Cabinet Drawer 2 Left");
     assert!(
@@ -1903,12 +1909,11 @@ fn a_strip_runner_box_stands_at_the_cabinet_sides_and_reaches_the_strip_above() 
         error.contains("less room under the next drawer's strip"),
         "{error}"
     );
-    assert!(error.contains("23 mm short of the 50 mm"), "{error}");
+    assert!(error.contains("43 mm short of the 50 mm"), "{error}");
     assert!(
         error.contains("lower the strip height or make the cabinet taller"),
         "{error}"
     );
-    assert!(build(&json!({"drawers": 2, "slide_type": "strips", "height": 210})).is_err());
     // the same cabinet on dado runners keeps its geometry and builds
     assert!(build(&json!({"drawers": 2, "slide_type": "wood", "height": 210})).is_ok());
 }
@@ -1926,7 +1931,7 @@ fn the_lower_drawers_need_room_under_the_next_drawers_strip() {
         error.contains("less room under the next drawer's strip"),
         "{error}"
     );
-    assert!(error.contains("13 mm short of the 50 mm"), "{error}");
+    assert!(error.contains("33 mm short of the 50 mm"), "{error}");
     assert!(
         error.contains("lower the strip height or raise the drawer front height"),
         "{error}"
@@ -1946,7 +1951,7 @@ fn the_room_under_the_top_is_measured_from_the_drawers() {
     // #285: the room under the top is measured from the drawers' lower edge, which is at the
     // top of the cabinet when the drawers are over the doors: 14 mm of room for the top
     // drawer's box is refused.
-    let p = json!({"drawers": 2, "doors": 1, "drawers_at": "top", "slide_type": "strips",
+    let p = json!({"drawers": 1, "doors": 1, "drawers_at": "top", "slide_type": "strips",
                    "strip_height": 60, "drawer_height": 115});
     let error = build(&p).unwrap_err();
     assert!(error.contains("less room under the top"), "{error}");
@@ -1959,7 +1964,7 @@ fn the_room_under_the_top_is_measured_from_the_drawers() {
     );
     // the same cabinet with the drawers at the bottom is refused too: the room is under the
     // rail there
-    let p = json!({"drawers": 2, "doors": 1, "drawers_at": "bottom", "slide_type": "strips",
+    let p = json!({"drawers": 1, "doors": 1, "drawers_at": "bottom", "slide_type": "strips",
                    "strip_height": 60, "drawer_height": 115});
     let error = build(&p).unwrap_err();
     assert!(error.contains("less room under the rail"), "{error}");
@@ -1978,7 +1983,7 @@ fn the_room_under_the_top_is_measured_from_the_drawers() {
 fn the_drawers_that_share_their_fronts_need_a_taller_cabinet() {
     // The room under the top grows with the cabinet's height when the drawers share their
     // fronts (Auto), so the message names that and not the drawer front height.
-    let error = build(&json!({"drawers": 2, "slide_type": "strips", "height": 300,
+    let error = build(&json!({"drawers": 1, "slide_type": "strips", "height": 150,
                               "strip_height": 60}))
     .unwrap_err();
     assert!(error.contains("less room under the top"), "{error}");
@@ -2008,9 +2013,8 @@ fn the_top_drawers_box_reaches_the_top_and_not_the_others_height() {
 #[test]
 fn the_side_of_a_finger_jointed_integrated_front_stays_behind_the_front_above() {
     // #343: with an integrated front and finger joints the side runs forward through the
-    // front's depth, and its raised section (up to the strip above) would run into the front
-    // of the drawer above: the front's top edge cuts the side's front top corner off, so the
-    // side's forward section (the fingers) is as tall as its own front.
+    // front's depth: the front's top edge cuts off what of it stands above, so the side's
+    // forward section (the fingers) is as tall as its own front.
     let (commands, _) = build(&json!({"drawers": 2, "slide_type": "strips",
                                       "drawer_front": "integrated",
                                       "drawer_joints": "finger"}))
@@ -2054,11 +2058,11 @@ fn the_room_under_the_top_is_less_with_a_grip_edge_at_the_bottom() {
     // #343: a grip edge at the bottom of the drawer fronts raises them, and their boxes with
     // them, so the room under the top is that much less: the check must use the base the
     // boxes are made at, or a cabinet passes it and its top box side is under 50 mm.
-    let p = json!({"drawers": 2, "slide_type": "strips", "height": 310, "strip_height": 60,
+    let p = json!({"drawers": 2, "slide_type": "strips", "height": 300, "strip_height": 60,
                    "handles": "grip", "handle_position": "bottom"});
     let error = build(&p).unwrap_err();
     assert!(error.contains("less room under the top"), "{error}");
-    assert!(error.contains("19 mm short of the 50 mm"), "{error}");
+    assert!(error.contains("4 mm short of the 50 mm"), "{error}");
     // the same cabinet with the grip edge at the top keeps the room the check sees
     let mut top = p.clone();
     top["handle_position"] = json!("top");
@@ -3635,6 +3639,20 @@ fn a_sled_on_strips_is_checked_by_its_bottom_and_a_framed_front_takes_its_dado()
     );
     let fits = stacked(json!([{"front": 120, "kind": "sled"}]), strips.clone());
     assert!(checked(&fits).is_ok());
+    // one over another drawer has no board under it (#444): 98 mm will do
+    let over = |front: f64| {
+        let drawers = json!([{"front": 150, "kind": "box"}, {"front": front, "kind": "sled"}]);
+        checked(&stacked(drawers, strips.clone())).is_ok()
+    };
+    assert!(over(98.0) && !over(97.0));
+    // a lowest box with too little room names its front, as a stack's fronts do not grow with
+    // the cabinet
+    let tall = json!({"slide_type": "strips", "strip_height": 30});
+    let error = checked(&stacked(json!([{"front": 102, "kind": "box"}]), tall)).unwrap_err();
+    assert!(
+        error.contains("3 mm short") && error.contains("or raise the drawer front height"),
+        "{error}"
+    );
     // a stack's top drawer on strips never reaches into the top
     let full = stacked(json!([{"front": 300, "kind": "box"}]), strips);
     let (commands, _) = build(&full).unwrap();

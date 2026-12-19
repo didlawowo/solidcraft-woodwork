@@ -140,6 +140,8 @@ def test_saved_as_a_file(approval):
         pages = lambda pdf: pdf.count(b"/Type /Page ")
         assert b"(Plans de travail, achet\xe9s \xe0 la longueur)" in pdf and b"(Plans de d\xe9coupe)" in pdf and b"panneau 1 sur 1" in pdf and b"Plans de d\xe9coupe" not in plain
         assert pages(pdf) > pages(plain), (pages(pdf), pages(plain))
+        # The furniture drawn first: the overview, then the exploded view numbered as the list.
+        assert pdf.index(b"Vue d'ensemble") < pdf.index(b"Vue \xe9clat\xe9e") < pdf.index(b"Liste de d\xe9bit"), pdf[:200]
         # Labels: one per board, in the order of the cutting diagrams, then the worktop on no sheet.
         labels = (folder / "Stickers.pdf").read_bytes()
         assert results[8]["result"]["saved"] == "Stickers.pdf" and labels.endswith(b"%%EOF\n")
@@ -379,3 +381,13 @@ def test_the_users_own_side_bar_foot_and_drawer_box(approval):
         assert listed["left_out"] == [], listed["left_out"]
         assert "Drawer box" in listed["message"], listed["message"]
         assert "Hollow bodies" in listed["csv"], listed["csv"]
+
+
+def test_a_design_with_a_hundred_bodies_of_your_own_is_listed(approval):
+    # #441: the cut list's message names the bodies it left out, and the app stops a plugin whose
+    # log message passes 1024 bytes: 100 bodies with ordinary names did. The reply has them all.
+    names = [f"Laundry hardware {n}" for n in range(1, 101)]
+    blocks = [{"command": "solid.box", "params": {"length": "10 mm", "width": "10 mm", "height": "10 mm",
+               "corner": [2000 + 20 * n, 0, 0], "name": name, "body_name": name}} for n, name in enumerate(names)]
+    listed = cli([plugin(approval, "cabinet", {}), *blocks, plugin(approval, "cutlist")])[-1]["result"]
+    assert listed["boards"] > 0 and sorted(listed["left_out"]) == sorted(names), listed["left_out"]

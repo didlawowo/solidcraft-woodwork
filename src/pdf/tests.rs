@@ -421,3 +421,139 @@ fn a_long_legend_stays_under_its_diagrams_title() {
     assert!(title.contains("(N\u{fffd})"), "the legend under the title");
     assert!(title.contains("(Contrepl"), "{title}");
 }
+
+/// `list(rows)` with each row's board placed in `_views`, side by side 600 mm apart.
+fn with_views(rows: usize) -> Value {
+    let mut list = list(rows);
+    let boards: Vec<Value> = (0..rows)
+        .map(|i| {
+            let x = i as f64 * 600.0;
+            json!({"name": format!("Cabinet Side ({i})"), "min": [x, 0.0, 0.0], "max": [x + 18.0, 560.0, 720.0]})
+        })
+        .collect();
+    list["_views"] = json!(boards);
+    list
+}
+
+#[test]
+fn the_furniture_drawn_and_numbered_before_the_list() {
+    let pages = |pdf: &[u8]| String::from_utf8_lossy(pdf).matches("/Type /Page ").count();
+    let pdf = render(&with_views(3), "Kitchen", false);
+    well_formed(&pdf);
+    assert_eq!(pages(&pdf), pages(&render(&list(3), "Kitchen", false)) + 2);
+    let at = |bytes: &[u8]| pdf.windows(bytes.len()).position(|w| w == bytes);
+    let words: [&[u8]; 5] = [
+        b"(Kitchen \x97 Vue d'ensemble)",
+        b"(Kitchen \x97 Vue \xe9clat\xe9e)",
+        b"(C\xf4t\xe9 gauche)",
+        b"(1218)", // the overall width, two gaps of 600 and a side
+        b"(Kitchen \x97 Liste de d\xe9bit)",
+    ];
+    let found: Vec<Option<usize>> = words.iter().map(|w| at(w)).collect();
+    assert!(found.iter().all(Option::is_some), "{found:?}");
+    assert!(found[1] < found[4], "the views come first");
+    // one numbered disc per board, with its row's number
+    let text = String::from_utf8_lossy(&pdf);
+    assert_eq!(text.matches(" c B\n").count(), 3);
+    // the boards listed out of the rows' order still carry their own rows' numbers
+    let mut shuffled = with_views(3);
+    let views = shuffled["_views"].as_array().cloned().unwrap_or_default();
+    shuffled["_views"] = json!([views[2], views[0], views[1]]);
+    let discs = |pdf: &[u8]| -> Vec<String> {
+        let text = String::from_utf8_lossy(pdf).into_owned();
+        let page = text
+            .split("Vue \u{fffd}clat\u{fffd}e")
+            .nth(1)
+            .unwrap_or_default()
+            .to_string();
+        let mut nums: Vec<String> = (page.lines())
+            .filter(|l| l.starts_with("BT /F2 7.5 Tf"))
+            .filter_map(|l| Some(l.strip_suffix(") Tj ET")?.rsplit_once('(')?.1.to_string()))
+            .collect();
+        nums.sort();
+        nums
+    };
+    assert_eq!(discs(&render(&shuffled, "Kitchen", false)), ["1", "2", "3"]);
+}
+
+#[test]
+fn each_row_is_numbered_as_in_the_whole_list() {
+    let mut rows = list(3);
+    rows["parts"][1]["material"] = json!("Oak");
+    let pdf = render(&rows, "Kitchen", false);
+    let text = String::from_utf8_lossy(&pdf);
+    // the N° column, bold: Birch plywood's rows 1 and 3, then Oak's row 2
+    let numbers: Vec<&str> = (text.lines())
+        .filter(|l| l.starts_with("BT /F2 9 Tf"))
+        .filter_map(|l| l.strip_suffix(") Tj ET")?.rsplit_once('(').map(|(_, n)| n))
+        .filter(|n| n.len() == 1)
+        .collect();
+    assert_eq!(numbers, ["1", "3", "2"]);
+    assert!(text.contains("(N\u{fffd})"), "the column's title");
+}
+
+#[test]
+fn each_material_its_colour_in_the_exploded_view_and_before_its_table() {
+    let mut views = with_views(3);
+    views["parts"][2]["material"] = json!("White melamine");
+    let text = String::from_utf8_lossy(&render(&views, "Kitchen", false)).into_owned();
+    let (exploded, tables) = text.split_once("Liste de d").unwrap_or_default();
+    let fill = |k: usize, shade: f64| {
+        let c = super::views::tint(k).map(|c| c * shade);
+        format!("{} {} {} rg", c[0], c[1], c[2])
+    };
+    // the plywood's boards in the first colour, the melamine's in the second, a key to both
+    for (k, legend) in [
+        (0, "(Contreplaqu\u{fffd} bouleau 18 mm)"),
+        (1, "(M\u{fffd}lamin\u{fffd} blanc 18 mm)"),
+    ] {
+        assert!(
+            exploded.contains(&fill(k, 0.84)),
+            "colour {k} on the boards"
+        );
+        assert!(exploded.contains(legend), "{legend} in the key");
+        assert!(
+            tables.contains(&format!("{} {GREY} G", fill(k, 1.0))),
+            "colour {k} by its table"
+        );
+    }
+    // without views, the list's tables carry no colour
+    let plain = String::from_utf8_lossy(&render(&list(3), "Kitchen", false)).into_owned();
+    assert!(!plain.contains(&fill(0, 1.0)));
+}
+
+#[test]
+fn a_crowd_of_small_boards_is_drawn_again_in_a_detail() {
+    let mut list = list(2);
+    list["parts"][1]["parts"] = json!(["Batten"]);
+    // a tall side, and a stack of battens whose numbers would tread on each other
+    let mut boards = vec![
+        json!({"name": "Cabinet Side (0)", "min": [0.0, 0.0, 0.0], "max": [18.0, 560.0, 2000.0]}),
+    ];
+    for k in 0..8 {
+        let z = 900.0 + 22.0 * k as f64;
+        boards
+            .push(json!({"name": "Batten", "min": [20.0, 0.0, z], "max": [40.0, 500.0, z + 20.0]}));
+    }
+    list["_views"] = json!(boards);
+    let pdf = render(&list, "Kitchen", false);
+    well_formed(&pdf);
+    let text = String::from_utf8_lossy(&pdf).into_owned();
+    assert!(
+        text.contains("(Kitchen \u{fffd} D\u{fffd}tail A)"),
+        "a page for the detail"
+    );
+    assert!(
+        text.contains("(D\u{fffd}tail A, page 3)"),
+        "its frame on the exploded view"
+    );
+    // the battens' number is on the detail, not on the crowded view
+    let (exploded, detail) = text.split_once("tail A)").unwrap_or_default();
+    let discs = |page: &str| {
+        page.lines()
+            .filter(|l| l.starts_with("BT /F2 7.5 Tf") && l.ends_with("(2) Tj ET"))
+            .count()
+    };
+    assert_eq!(discs(exploded), 0);
+    assert!(discs(detail.split("Liste de d").next().unwrap_or_default()) >= 8);
+}

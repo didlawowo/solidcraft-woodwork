@@ -276,9 +276,11 @@ needs them. Change one in Parameters and every cabinet's holes follow:
   and 18 mm high) is screwed to each side under each drawer, from 20 mm behind the front of the
   opening to the back, so the face of the carcass stays clean with an empty slot. The drawer's
   bottom is as wide as the opening less 1 mm of play a side and rests on the strips' tops, set as much
-  higher as the strip needs to clear what is below it (the box's top stays where it was), and the
+  higher as the strip needs to clear what is below it, and the
   box's sides stand 1 mm of play clear of each side, reaching up to just under the strip above:
-  the next drawer's strip is a kicker, so a drawer pulled out does not tip. The top drawer's
+  the next drawer's strip is a kicker, so a drawer pulled out does not tip. Each strip
+  above the lowest starts level with the top edge of the drawer front below it, so a
+  drawer comes out clear of the front above it. The top drawer's
   sides reach up to just under the top (or under the rail, with the doors above, when the
   drawers are at the bottom). **Strip thickness**
   (6 to 30 mm) and **Strip height** (10 to 60 mm) in Woodwork settings' Drawers set them for new
@@ -1554,7 +1556,8 @@ size less the tape on each banded edge. The list says which it shows.
 Fill in **Save as** with a name to also get the list as a file, in the **Format** chosen
 (it shows once there is a name, and **Cutting diagrams** with PDF):
 PDF, a printable A4 list with a tick box per board and per piece of hardware, one table per
-material and thickness, the sheets to buy and the cutting diagrams; CSV, for a spreadsheet; or
+material and thickness, the sheets to buy and the cutting diagrams, after two pages of views (see
+[Views at the head of the PDF](#views-at-the-head-of-the-pdf)); CSV, for a spreadsheet; or
 Labels (PDF), a sticker per board to stick on after cutting (see [Part labels](#part-labels)); or
 DXF, a drawing per sheet for a CNC router or CAD program (see [DXF](#dxf)). The PDF and the labels are
 printed in French (decimal comma, banded edges marked `Lo` along the length and `La` along the
@@ -1663,6 +1666,31 @@ parts share a number), then each sheet with its parts outlined and numbered with
 (the number only on a small part), the offcuts grey and the trim dashed. Each sheet's heading
 gives the material, thickness, sheet n of m and its yield, the share of the sheet that becomes
 parts.
+
+### Views at the head of the PDF
+
+The PDF opens with two pages that show what the list is for. The first, *Vue d'ensemble*, draws
+the listed boards from the front left and from the back right, then a plan in European
+projection at one scale: the front (*Face*), the left side on its right (*Côté gauche*) and the
+top under the front (*Dessus*), each with its overall width, depth or height. The second, *Vue
+éclatée*, draws the boards moved apart, the drawers pulled out of the front, each with its
+number in a disc: the row of the list it is on, in the tables' **N°** column (the cutting
+diagrams number the parts the same way), so equal parts share a number. A disc that would cover
+another moves aside on a short leader. A disc goes on a part of its board that the boards in
+front of it leave in sight; a board wholly hidden in that view (a back behind a closed
+cabinet's other boards) is listed under the drawing, *Cachées par d'autres dans cette vue*,
+with its number, and its row is still in the list. Each board is coloured by its table of the
+list (material and thickness), with a key under the drawing; the same colour marks that
+table's heading in the list. Where small boards crowd, their numbers treading on each other
+(a drying rack's battens), the exploded view frames them with a letter instead, *Détail A,
+page 3*, and a page of its own draws them again bigger and further apart, with their numbers;
+up to three details, the biggest crowds first.
+
+The views draw each board as its box in the design: a board standing at an angle (an open door)
+is drawn as the box around it, square to the axes, and a board's cut-outs and holes are not
+drawn. Only the boards and timber the list counts are drawn: not the feet, casters and glass,
+nor the bodies it leaves out or names at its head (hollow, no material). Two bodies of yours with the same name and other sizes each take the row of their own
+sizes. A list with no boards has no views.
 
 ### Part labels
 

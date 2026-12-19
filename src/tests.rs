@@ -2887,3 +2887,25 @@ fn a_saved_cut_list_says_what_it_wrote_and_a_short_reply_drops_the_long_lists() 
     let wrong = json!({"format": "csv", "diagrams": "yes", "reply": "brief"});
     assert!(cutlist::cutlist(&design, &Default::default(), false, &wrong).is_err());
 }
+
+#[test]
+fn the_boards_boxes_go_into_the_pdf_and_never_into_the_reply() {
+    let design = json!({"bodies": [{"name": "Side", "material": "Default",
+        "bbox": {"min": [0, 0, 0], "max": [19.0, 560.0, 760.0]}}]});
+    let mut list = cutlist::cutlist(&design, &Default::default(), false, &json!({})).unwrap();
+    list["_views"] = pdf::views::of(&design["bodies"]);
+    let written = std::cell::RefCell::new(Vec::new());
+    let mut write = |_: &str, _: &str, data: &[u8]| {
+        written.borrow_mut().push(data.to_vec());
+        Ok(())
+    };
+    for format in ["pdf", "csv"] {
+        let mut reply = list.clone();
+        let params = json!({"file": "kitchen", "format": format});
+        save("cutlist", &params, &mut reply, &mut write).unwrap();
+        assert!(reply.get("_views").is_none(), "{format}");
+    }
+    let has = |data: &[u8], word: &[u8]| data.windows(word.len()).any(|w| w == word);
+    assert!(has(&written.borrow()[0], b"Vue d'ensemble"));
+    assert!(!has(&written.borrow()[1], b"Vue d'ensemble"));
+}

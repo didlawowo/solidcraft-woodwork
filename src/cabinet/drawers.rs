@@ -336,10 +336,15 @@ pub fn build(cabinet: &Cabinet) {
         let drawer = format!("Drawer {}", i + 1);
         // A sled has a front of its own, never the box's (it has none).
         let integrated = integrated && !sled;
-        // The distance between this front's lower edge and the next one's (#285): on strip
-        // runners the next drawer's strip is a kicker above the box below, whose sides reach up
-        // to it.
-        let pitch = format!("({front_h} + {gap_mm})");
+        // On strip runners only the lowest box has a board under it (#444): the others go down
+        // until their strip's lower edge is level with the top of the front below, so the box
+        // under it, which reaches up to that strip, clears the front above it on its way out.
+        let lift = match strip.is_some() && i > 0 {
+            true => format!("({} - {gap_mm})", mm(BOX_CLEAR)),
+            false => lift.clone(),
+        };
+        // this front's height before a grip edge shortens it
+        let full_h = front_h;
         // A groove or grip edge on the top edge, or the bottom one when asked (#230); a grip
         // edge's front stops the grip gap short of it, and its box with it.
         let top = cabinet.input.handle_at != "bottom";
@@ -411,8 +416,9 @@ pub fn build(cabinet: &Cabinet) {
         );
         // On strips the bottom goes up by as much of the strip as `BOX_CLEAR` leaves under it,
         // so the strip stays clear of the carcass bottom, rail or drawer below.
-        let z = match &strip {
-            Some([_, sh]) => format!("{z} + max(0 mm, {sh} - {})", mm(BOX_CLEAR)),
+        let rise = (strip.as_ref()).map(|[_, sh]| format!("max(0 mm, {sh} - {})", mm(BOX_CLEAR)));
+        let z = match &rise {
+            Some(rise) => format!("{z} + {rise}"),
             None => z,
         };
         // On runners, and with a bottom tab, the bottom is under the box, and the box's boards
@@ -425,15 +431,16 @@ pub fn build(cabinet: &Cabinet) {
         // up to just under the strip above (the next drawer's strip is a kicker, so a drawer
         // pulled out does not tip); the top drawer's reach up to just under the top, or under
         // the rail. The front's height stays as it is.
-        let box_h = match &strip {
-            Some([_, sh]) => match (i + 1 == count, remembered.is_some()) {
-                (true, false) => format!("({limit} - {play}) - ({bz})"),
-                // a stack's top drawer: as the others', but never into the top (#393)
-                (true, true) => {
-                    format!("min({pitch} - {sh} - {play} - {bb}, ({limit} - {play}) - ({bz}))")
+        let box_h = match &rise {
+            Some(rise) => {
+                let under_strip = format!("({full_h} - {lift} - {rise} - {play} - {bb})");
+                match (i + 1 == count, remembered.is_some()) {
+                    (true, false) => format!("({limit} - {play}) - ({bz})"),
+                    // a stack's top drawer: as the others', but never into the top (#393)
+                    (true, true) => format!("min({under_strip}, ({limit} - {play}) - ({bz}))"),
+                    _ => under_strip,
                 }
-                _ => format!("({pitch} - {sh} - {play} - {bb})"),
-            },
+            }
             None => box_h,
         };
         // the sides, the back as high as them unless asked; the front stays full height
@@ -638,9 +645,8 @@ pub fn build(cabinet: &Cabinet) {
                     }
                 }
             }
-            // The side's raised section (up to the strip above) stays behind the front above it,
-            // or the two would overlap (#343): the front's top edge cuts the side's front top
-            // corner off, and the side's forward section (the fingers) is as tall as its own front.
+            // The side's forward section (the fingers) is as tall as its own front (#343): the
+            // front's top edge cuts off what stands above it, as under a grip edge's gap.
             if integrated && fingers {
                 // ponytail: the app refuses a box of no size, so the notch is never less than a
                 // thousandth of a millimetre: it takes nothing off then.
