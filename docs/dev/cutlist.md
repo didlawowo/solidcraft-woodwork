@@ -115,7 +115,8 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   before it answers. `views::pages` first closes the boards drawn at an angle
   (`views::closed`: those with `axes`, grouped when their axes agree and their boxes come
   within 2 mm; a group turned about one world axis is tried about each of its box's four edges
-  along it, by -θ and -θ ± 90°, the pose that clears the square boards by 2 mm and sticks out
+  along it, by -θ and -θ ± 90°, each pose slid by at most `SLIDE` (5 mm) along the turning plane
+  when that clears it (`views::slid`), the pose that clears the square boards by 2 mm and sticks out
   least from their extent kept, ties within 1 mm to the smallest turn; a group turned about no
   world axis, or with no pose, is set square about its centre), and page 1's note names them.
   It then draws the two pages that open the PDF: each board as its box, in a painter's order (a pair parted along one

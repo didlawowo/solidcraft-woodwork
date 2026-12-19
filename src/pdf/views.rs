@@ -266,6 +266,60 @@ fn standing(b: &Board) -> Span {
 /// A world box: its least and greatest corners.
 type Span = ([f64; 3], [f64; 3]);
 
+/// How far a closed group may be slid off the boards it would go into: a frame's hinge stile or
+/// a door's cup can stand a few millimetres proud of the rest, so that the pose about its box's
+/// edge goes into the shelves it closes against.
+const SLIDE: f64 = 5.0;
+
+/// The boxes `moved`, or slid by the least amount (at most `SLIDE`) along one of the axes of
+/// `plane` so that none goes more than 2 mm into a box of `fixed` on all three axes; `None`
+/// when no such slide clears them.
+fn slid(moved: &[Span], fixed: &[Span], plane: [usize; 2]) -> Option<Vec<Span>> {
+    let into = |boxes: &[Span]| -> Vec<(Span, Span)> {
+        let mut hits = Vec::new();
+        for m in boxes {
+            for f in fixed {
+                if (0..3).all(|k| m.1[k].min(f.1[k]) - m.0[k].max(f.0[k]) > 2.0) {
+                    hits.push((*m, *f));
+                }
+            }
+        }
+        hits
+    };
+    let hits = into(moved);
+    if hits.is_empty() {
+        return Some(moved.to_vec());
+    }
+    let mut best: Option<(f64, Vec<Span>)> = None;
+    for k in plane {
+        for sign in [1.0, -1.0] {
+            let need = (hits.iter())
+                .map(|(m, f)| {
+                    if sign > 0.0 {
+                        f.1[k] - m.0[k]
+                    } else {
+                        m.1[k] - f.0[k]
+                    }
+                })
+                .fold(0.0, f64::max);
+            if need > SLIDE || best.as_ref().is_some_and(|b| b.0 <= need) {
+                continue;
+            }
+            let shifted: Vec<Span> = (moved.iter())
+                .map(|&(mut lo, mut hi)| {
+                    lo[k] += sign * need;
+                    hi[k] += sign * need;
+                    (lo, hi)
+                })
+                .collect();
+            if into(&shifted).is_empty() {
+                best = Some((need, shifted));
+            }
+        }
+    }
+    best.map(|b| b.1)
+}
+
 /// Whether two boxes come within `gap` of each other on all three axes.
 fn near(a: Span, b: Span, gap: f64) -> bool {
     (0..3).all(|i| a.0[i] - b.1[i] <= gap && b.0[i] - a.1[i] <= gap)
@@ -280,7 +334,8 @@ fn near(a: Span, b: Span, gap: f64) -> bool {
 /// along that axis, by its angle or by its angle and a quarter turn either way (a door open at
 /// 60 degrees reads as -30): of these twelve poses, the one that sticks out least from the
 /// square boards, without going through any of them by more than 2 mm, ties (1 mm) going to the
-/// smallest turn. A group turned about no world axis, or with no pose left, is set square about
+/// smallest turn. A pose that goes into a square board by at most `SLIDE` is first slid off it.
+/// A group turned about no world axis, or with no pose left, is set square about
 /// its centre where it stands. With no square board, or none at an angle, `boards` is kept.
 /// ponytail: the hinge edge is guessed from the box; an unusual fitting may close the wrong way,
 /// and the overview's note names the boards so that it shows.
@@ -363,14 +418,9 @@ fn closed(boards: &[Board]) -> (Vec<Board>, Vec<Option<usize>>, Vec<Option<usize
                                 (lo, hi)
                             })
                             .collect();
-                        let through = moved.iter().any(|m| {
-                            (fixed_boxes.iter()).any(|f| {
-                                (0..3).all(|k| m.1[k].min(f.1[k]) - m.0[k].max(f.0[k]) > 2.0)
-                            })
-                        });
-                        if through {
+                        let Some(moved) = slid(&moved, &fixed_boxes, [p, q]) else {
                             continue;
-                        }
+                        };
                         let (glo, ghi) = moved.iter().fold(
                             ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]),
                             |(lo, hi), m| {
@@ -1706,6 +1756,47 @@ mod tests {
         nums.sort();
         assert_eq!(nums, [Some(10), Some(11), Some(12), Some(13)]);
         assert!(squared.is_empty());
+    }
+
+    #[test]
+    fn a_frame_whose_hinge_stile_stands_proud_closes_flush() {
+        // The drying rack's frame of the laundry unit, open by 70 degrees: its hinge stile's box
+        // stands 1.6 mm proud, so its pose shut goes 3 mm into the shelves and is slid off them.
+        let axes = [[0.9397, 0.342, 0.0], [-0.342, 0.9397, 0.0], [0.0, 0.0, 1.0]];
+        let frame = [
+            ([-830.7, -1604.1, 904.3], [-811.7, -608.1, 964.3], 20),
+            ([-830.7, -1604.1, 1449.3], [-811.7, -608.1, 1509.3], 20),
+            ([-992.4, -696.3, 904.3], [-973.4, -636.3, 1509.3], 14),
+            ([-670.6, -1576.9, 904.3], [-651.6, -1516.9, 1509.3], 14),
+        ];
+        let mut boards = vec![
+            board([-981.5, -623.7, 901.3], [-19.5, -8.7, 920.3], false),
+            board([-981.5, -623.7, 1501.3], [-19.5, -8.7, 1520.3], false),
+            board([-510.0, -623.7, 920.3], [-491.0, -8.7, 1501.3], false),
+            board([-1000.5, -623.7, 1.3], [-981.5, -8.7, 2481.3], false),
+            board([-19.5, -623.7, 1.3], [-0.5, -8.7, 2481.3], false),
+        ];
+        let fixed = boards.clone();
+        for (lo, hi, num) in frame {
+            boards.push(Board {
+                num: Some(num),
+                axes: Some(axes),
+                ..board(lo, hi, false)
+            });
+        }
+        let (shut, closed_nums, squared) = closed(&boards);
+        assert_eq!(shut[..5], fixed[..]);
+        assert_eq!(closed_nums, [Some(20), Some(20), Some(14), Some(14)]);
+        assert!(squared.is_empty());
+        let (lo, hi) = extent(&shut);
+        assert!(hi[0] - lo[0] < 1003.0, "width {}", hi[0] - lo[0]);
+        for bar in &shut[5..] {
+            assert_eq!(bar.axes, None);
+            assert!(bar.hi[1] <= -623.0, "{bar:?}");
+        }
+        for rail in &shut[5..7] {
+            assert!(rail.hi[0] - rail.lo[0] > 990.0, "{rail:?}");
+        }
     }
 
     #[test]
