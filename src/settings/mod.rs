@@ -98,7 +98,12 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
         ("trim", "", Mm(3.0, 0.0, 50.0), Cutlist),
         // free text, `material = length x width; ...` (`cutlist::sheet_sizes`): a sheet per
         // material, the others on `sheet`
-        ("sheets", "", Choice(""), Cutlist),
+        (
+            "sheets",
+            "",
+            Choice(crate::cutlist::DEFAULT_SHEETS),
+            Cutlist,
+        ),
         // free text, `name = price; ...` (`cost::prices`): a choice of no fixed values
         ("prices", "", Choice(""), Cutlist),
         // free text, `material; material thickness; part; ...` (`cutlist::supplied_keys`): the
@@ -285,7 +290,7 @@ pub fn design(entry: &str, params: &mut Value, stored: &Value) {
         let field = if field.is_empty() { key } else { field };
         // a free text left empty in the run (the cut list's Sheet size by material and Prices)
         // keeps what the settings say, as the field says it does
-        let blank = |v: &Value| v == "" && matches!(def, Def::Choice(""));
+        let blank = |v: &Value| v == "" && (matches!(def, Def::Choice("")) || key == "sheets");
         if !takes(to) || params.get(field).is_some_and(|v| !blank(v)) {
             continue;
         }

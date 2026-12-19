@@ -1551,6 +1551,13 @@ fn a_material_is_laid_out_on_its_own_sheet_size() {
         &json!({"sheets": "Spruce = big"})
     )
     .is_err());
+    // the default list names materials a design need not have, and is not told
+    let options = json!({ "sheets": DEFAULT_SHEETS });
+    let list = cutlist(&design, &BTreeMap::new(), false, &options).unwrap();
+    assert_eq!(list["unused_sheet_sizes"], json!([]));
+    let default = sheet_sizes(DEFAULT_SHEETS).unwrap();
+    assert!(default.contains(&("épicéa 3 plis".into(), [2500.0, 1250.0])));
+    assert!(default.contains(&("mélaminé blanc".into(), [2800.0, 2070.0])));
 }
 
 #[test]
