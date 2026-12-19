@@ -1594,6 +1594,9 @@ fn the_users_battens_are_bought_by_the_metre_of_their_material() {
     let list = cutlist(&design, &BTreeMap::new(), false, &both).unwrap();
     assert_eq!(list["timber_metres"], json!([]));
     assert_eq!(list["timber"], json!([]));
+    let laid =
+        (list["layouts"].as_array().unwrap().iter()).flat_map(|l| l["parts"].as_array().unwrap());
+    assert_eq!(laid.count(), 5, "the battens and the post on the sheets");
 }
 
 #[test]
