@@ -45,6 +45,14 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   (no material, hollow, oversize, unused sizes, default names (`unnamed`, from
   `cutlist::default_name`), left out) and `lib.rs` still cuts it at the log
   limit.
+- Boards outside the shop's thicknesses (`thicknesses` setting, `cutlist::thicknesses`, keyed by
+  `cost::key`; `cutlist::off_rules`): only the boards laid out on sheets are checked, grouped by
+  material and thickness. A named material is checked against its list; any other by the general
+  rule (more than two thicknesses for the material, or a thickness of the design one or two boards
+  alone have, when the design has more than one). The setting is not a field of the cut list's
+  dialog: `settings::design` fills it from the settings or `DEFAULT_THICKNESSES`, and a stored
+  empty text keeps the general rule. The reply's `off_rules`, a part of the message and the PDF's
+  head warning and « À vérifier » table (`pdf::render`, before the sheets to buy) carry it.
 - The entry's `sheets` and `prices` fields are the settings' fields of those names for one run.
   `settings::design` fills a field the run leaves out from the settings, and also a free text
   (`Def::Choice("")`) the run leaves empty, so the dialog's empty field keeps the settings'.

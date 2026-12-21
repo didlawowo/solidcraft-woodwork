@@ -866,3 +866,29 @@ fn a_cut_list_run_with_empty_sizes_or_prices_keeps_the_settings() {
         crate::cutlist::DEFAULT_SHEETS
     );
 }
+
+#[test]
+fn the_shops_thicknesses_come_from_the_settings_or_the_default() {
+    let mut p = json!({});
+    design("cutlist", &mut p, &json!({}));
+    assert_eq!(p["thicknesses"], crate::cutlist::DEFAULT_THICKNESSES);
+    assert_eq!(
+        fields("settings-cutlist", &json!({}), &json!({}))["thicknesses"]["default"],
+        crate::cutlist::DEFAULT_THICKNESSES
+    );
+    let mut p = json!({});
+    design(
+        "cutlist",
+        &mut p,
+        &json!({"document": {"settings": {"thicknesses": "Oak = 22"}}}),
+    );
+    assert_eq!(p["thicknesses"], "Oak = 22");
+    // emptied in the settings: the generic check, not the default list
+    let mut p = json!({});
+    design(
+        "cutlist",
+        &mut p,
+        &json!({"document": {"settings": {"thicknesses": ""}}}),
+    );
+    assert_eq!(p["thicknesses"], "");
+}

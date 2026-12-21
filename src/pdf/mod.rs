@@ -346,6 +346,19 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
             named(names)
         ));
     }
+    // Sheet boards outside the shop's thicknesses (`cutlist::off_rules`), listed in « À vérifier »
+    let off_rules = list["off_rules"].as_array().unwrap_or(&none);
+    let off_named = |o: &Value| {
+        let material = fr::material(o["material"].as_str().unwrap_or(""));
+        format!("{material} {} {units}", fr::num(&o["thickness"]))
+    };
+    if !off_rules.is_empty() {
+        let names: Vec<String> = off_rules.iter().map(off_named).collect();
+        warnings.push(format!(
+            "Épaisseurs hors des règles de l'atelier : {}. Voir « À vérifier », sous les pièces.",
+            named(names.iter().map(String::as_str).collect())
+        ));
+    }
     for warning in warnings {
         for line in wrap(&warning, 9.0, W - 2.0 * M) {
             doc.y -= 12.0;
@@ -450,6 +463,33 @@ pub fn render(list: &Value, title: &str, diagrams: bool) -> Vec<u8> {
         let note = format!("({pieces} {pieces_word})");
         doc.tinted_heading(&heading, &note, tinted.then(|| views::tint(k)));
         doc.table(&cols, &rows, true);
+    }
+
+    if !off_rules.is_empty() {
+        doc.heading("À vérifier", "épaisseurs hors des règles de l'atelier");
+        let rows: Vec<Vec<String>> = (off_rules.iter())
+            .map(|o| {
+                let rows = o["rows"].as_array().unwrap_or(&none);
+                let rows: Vec<String> = rows.iter().map(shown).collect();
+                let why = match o["reason"].as_str().unwrap_or("") {
+                    "thickness" => {
+                        let list = o["allowed_mm"].as_array().unwrap_or(&none);
+                        let list: Vec<String> = list.iter().map(fr::num).collect();
+                        format!("hors des épaisseurs prévues ({} mm)", list.join(", "))
+                    }
+                    "thicknesses" => "matériau en plus de deux épaisseurs".to_string(),
+                    _ => "épaisseur d'une ou deux pièces seulement".to_string(),
+                };
+                vec![off_named(o), shown(&o["pieces"]), rows.join(", "), why]
+            })
+            .collect();
+        let cols = [
+            ("MATÉRIAU", M + 4.0, false, true),
+            ("QTÉ", M + 200.0, true, false),
+            ("N°", M + 216.0, false, false),
+            ("POURQUOI", M + 300.0, false, false),
+        ];
+        doc.table(&cols, &rows, false);
     }
 
     doc.heading("Panneaux à acheter", "");

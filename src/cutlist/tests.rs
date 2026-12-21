@@ -1806,3 +1806,171 @@ fn a_part_cut_by_hand_is_listed_apart_with_its_rough_size() {
         .sum();
     assert_eq!((laid, list["timber"].as_array().unwrap().len()), (1, 0));
 }
+
+#[test]
+fn the_shops_thicknesses_are_read_by_material() {
+    assert_eq!(
+        thicknesses("Épicéa 3 plis = 19;\n Mélaminé  BLANC = 10, 19 mm"),
+        Ok(vec![
+            ("épicéa 3 plis".into(), vec![19.0]),
+            ("mélaminé blanc".into(), vec![10.0, 19.0]),
+        ])
+    );
+    assert_eq!(thicknesses(" ; "), Ok(vec![]));
+    assert!(thicknesses(DEFAULT_THICKNESSES).is_ok_and(|t| t.len() == 4));
+    for wrong in [
+        "Oak 19",
+        "= 19",
+        "Oak = thick",
+        "Oak = 0.5",
+        "Oak = 250",
+        "Oak = 19; oak = 18",
+    ] {
+        let error = thicknesses(wrong).unwrap_err();
+        assert!(
+            error.contains("Thicknesses by material"),
+            "{wrong}: {error}"
+        );
+    }
+}
+
+#[test]
+fn boards_outside_the_shops_thicknesses_are_to_check() {
+    let boards = |list: &[(&str, i64, usize)]| -> Vec<(String, i64, usize)> {
+        list.iter()
+            .map(|(m, t, r)| (m.to_string(), *t, *r))
+            .collect()
+    };
+    let reasons = |off: &[OffRule]| -> Vec<(String, i64, &'static str)> {
+        off.iter().map(|o| (o.0.clone(), o.1, o.4)).collect()
+    };
+    // named: only a thickness it does not list, with the list allowed
+    let allowed = thicknesses("Spruce = 19; Melamine = 10, 19").unwrap();
+    let laid = boards(&[
+        ("Spruce", 190, 1),
+        ("Spruce", 190, 1),
+        ("Spruce", 60, 2),
+        ("Spruce", 60, 3),
+        ("Spruce", 60, 3),
+        ("Melamine", 100, 4),
+        ("Melamine", 190, 5),
+    ]);
+    let off = off_rules(&laid, &allowed);
+    assert_eq!(reasons(&off), vec![("Spruce".into(), 60, "thickness")]);
+    assert_eq!(
+        (&off[0].2, off[0].3, &off[0].5),
+        (&vec![2, 3], 3, &vec![19.0])
+    );
+    // not named: a material in three thicknesses, every one of them
+    let laid = boards(&[
+        ("Oak", 190, 1),
+        ("Oak", 190, 1),
+        ("Oak", 190, 1),
+        ("Oak", 80, 2),
+        ("Oak", 80, 2),
+        ("Oak", 80, 2),
+        ("Oak", 60, 3),
+        ("Oak", 60, 3),
+        ("Oak", 60, 3),
+    ]);
+    assert_eq!(
+        reasons(&off_rules(&laid, &[])),
+        vec![
+            ("Oak".into(), 60, "thicknesses"),
+            ("Oak".into(), 80, "thicknesses"),
+            ("Oak".into(), 190, "thicknesses")
+        ]
+    );
+    // not named, two thicknesses: one or two boards alone in theirs, not three
+    let few = |n: usize| {
+        let mut laid = boards(&[("Oak", 190, 1), ("Oak", 190, 1), ("Oak", 190, 1)]);
+        laid.extend((0..n).map(|_| ("Oak".to_string(), 60, 2)));
+        reasons(&off_rules(&laid, &[]))
+    };
+    assert_eq!(few(1), vec![("Oak".into(), 60, "few")]);
+    assert_eq!(few(2), vec![("Oak".into(), 60, "few")]);
+    assert_eq!(few(3), vec![]);
+    // one thickness alone, however few boards, is never to check
+    assert_eq!(reasons(&off_rules(&boards(&[("Oak", 60, 1)]), &[])), vec![]);
+    // a thickness in hundredths, as the board is measured to the tenth
+    let allowed = thicknesses("Oak = 18.25").unwrap();
+    assert_eq!(
+        reasons(&off_rules(
+            &boards(&[("Oak", 183, 1), ("Oak", 190, 2)]),
+            &allowed
+        ))
+        .len(),
+        1
+    );
+    // `Oak` and `OAK` are one material in three thicknesses
+    let laid = boards(&[
+        ("Oak", 190, 1),
+        ("Oak", 190, 1),
+        ("Oak", 190, 1),
+        ("oak", 80, 2),
+        ("oak", 80, 2),
+        ("oak", 80, 2),
+        ("OAK", 60, 3),
+        ("OAK", 60, 3),
+        ("OAK", 60, 3),
+    ]);
+    assert!(reasons(&off_rules(&laid, &[]))
+        .iter()
+        .all(|r| r.2 == "thicknesses"));
+    assert_eq!(off_rules(&laid, &[]).len(), 3);
+    // the material is matched by its key, as the settings write it
+    let allowed = thicknesses("spruce  = 19").unwrap();
+    assert_eq!(
+        reasons(&off_rules(
+            &boards(&[("Spruce", 190, 1), ("Spruce", 60, 2)]),
+            &allowed
+        ))
+        .len(),
+        1
+    );
+}
+
+#[test]
+fn the_cut_list_names_the_boards_outside_the_shops_thicknesses() {
+    let body = |name: &str, t: f64| json!({"name": name, "material": "Spruce", "bbox": {"min": [0, 0, 0], "max": [t, 400.0, 600.0]}});
+    let design = json!({"bodies": [
+        body("Side L", 19.0), body("Side R", 19.0), body("Top", 19.0), body("Divider", 6.0),
+    ]});
+    let opts = json!({"thicknesses": "Spruce = 19", "sheets": "Spruce = 2500x1250"});
+    let list = cutlist(&design, &BTreeMap::new(), false, &opts).unwrap();
+    let off = list["off_rules"].as_array().unwrap();
+    assert_eq!(off.len(), 1, "{off:?}");
+    assert_eq!(
+        (&off[0]["material"], &off[0]["thickness"], &off[0]["parts"]),
+        (&json!("Spruce"), &json!(6.0), &json!(["Divider"]))
+    );
+    assert_eq!(
+        (&off[0]["reason"], &off[0]["allowed_mm"], &off[0]["pieces"]),
+        (&json!("thickness"), &json!([19.0]), &json!(1))
+    );
+    let message = list["message"].as_str().unwrap();
+    assert!(
+        message.contains("off_rules") && message.contains("Spruce 6 mm"),
+        "{message}"
+    );
+    // without the setting, the generic rule: one board alone in its thickness
+    let list = cutlist(&design, &BTreeMap::new(), false, &json!({})).unwrap();
+    assert_eq!(list["off_rules"][0]["reason"], "few");
+    // within the rules: nothing to check, nothing said
+    let design = json!({"bodies": [body("Side L", 19.0), body("Side R", 19.0)]});
+    let list = cutlist(&design, &BTreeMap::new(), false, &opts).unwrap();
+    assert_eq!(list["off_rules"], json!([]));
+    assert!(!list["message"]
+        .as_str()
+        .unwrap_or_default()
+        .contains("off_rules"));
+    // a setting written wrong stops the cut list with its fix
+    let error = cutlist(
+        &design,
+        &BTreeMap::new(),
+        false,
+        &json!({"thicknesses": "Spruce"}),
+    )
+    .unwrap_err();
+    assert!(error.contains("Thicknesses by material"), "{error}");
+}

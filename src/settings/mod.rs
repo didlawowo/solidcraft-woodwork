@@ -104,6 +104,14 @@ fn table() -> Vec<(&'static str, &'static str, Def, To)> {
             Choice(crate::cutlist::DEFAULT_SHEETS),
             Cutlist,
         ),
+        // free text, `material = 19; material = 10, 19; ...` (`cutlist::thicknesses`): the
+        // thicknesses the shop works each material in; left empty, the generic rule
+        (
+            "thicknesses",
+            "",
+            Choice(crate::cutlist::DEFAULT_THICKNESSES),
+            Cutlist,
+        ),
         // free text, `name = price; ...` (`cost::prices`): a choice of no fixed values
         ("prices", "", Choice(""), Cutlist),
         // free text, `material; material thickness; part; ...` (`cutlist::supplied_keys`): the
@@ -820,6 +828,7 @@ pub const SECTIONS: [(&str, &[&str]); 8] = [
             "cut_sizes",
             "sheet",
             "sheets",
+            "thicknesses",
             "kerf",
             "trim",
             "prices",
