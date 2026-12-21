@@ -2029,6 +2029,8 @@ fn fitted_message(said: &[(String, Vec<String>, usize)]) -> String {
             return message;
         }
     }
+    // ponytail: the sentences alone, cut at the limit; four of them carry no count, unreachable in
+    // practice since all of them together are about 700 bytes
     let heads: Vec<&str> = said.iter().map(|(head, _, _)| head.as_str()).collect();
     crate::cut(&heads.join(". "), crate::LOG_MAX)
 }
