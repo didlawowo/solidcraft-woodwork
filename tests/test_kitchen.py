@@ -132,3 +132,15 @@ def test_the_reference_kitchen_saves_despite_motion_warnings(approval):
                      "--in", str(ROOT / "examples" / "kitchen.sc"))[-1]["result"]
         assert listed["saved"] == "Kitchen.csv" and (folder / "Kitchen.csv").exists(), listed.get("saved")
         assert any(v["kind"] == "collision" for v in listed["fabrication"]["issues"])
+
+
+def test_a_frame_door_swings_whole(approval):
+    # A shaker door's body named like it is only its hinge stile: the sweep covers the whole
+    # door, and its other stile, rails and panel are not obstacles it swings into.
+    steps = [plugin(approval, "cabinet", {"doors": 2, "front_style": "shaker", "handles": "knob"}),
+             plugin(approval, "cutlist")]
+    report = cli(steps)[-1]["result"]["fabrication"]
+    assert {m["part"] for m in report["motions"]} == {"Cabinet Door L", "Cabinet Door R"}, report["motions"]
+    assert not [v for v in report["issues"] if v["kind"] == "obstacle"], report["issues"]
+    # the two whole doors meet in the middle as they open, which a stile alone never would
+    assert any(v["kind"] == "clearance" for v in report["issues"]), report["issues"]

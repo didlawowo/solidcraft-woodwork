@@ -53,6 +53,29 @@ impl Rect {
     }
 }
 // model.faces gives world coordinates even on a moved, open or turned occurrence.
+/// The rectangle grown to take in a world box's plan corners: a frame door's far stile, whose
+/// body is not the one named like the door. ponytail: a door drawn open widens by its stile's
+/// axis-aligned box, so a little more than the stile (a possible false positive).
+fn widen(rect: Rect, b: &Value) -> Option<Rect> {
+    let v = cross(rect.u);
+    let (mut lo, mut hi) = ([-rect.half[0], -rect.half[1]], [rect.half[0], rect.half[1]]);
+    for x in [b["min"][0].as_f64()?, b["max"][0].as_f64()?] {
+        for y in [b["min"][1].as_f64()?, b["max"][1].as_f64()?] {
+            let d = [x - rect.center[0], y - rect.center[1]];
+            for (k, axis) in [rect.u, v].into_iter().enumerate() {
+                lo[k] = lo[k].min(dot(d, axis));
+                hi[k] = hi[k].max(dot(d, axis));
+            }
+        }
+    }
+    let mid = [(lo[0] + hi[0]) / 2., (lo[1] + hi[1]) / 2.];
+    Some(Rect {
+        center: add(rect.center, add(scale(rect.u, mid[0]), scale(v, mid[1]))),
+        u: rect.u,
+        half: [(hi[0] - lo[0]) / 2., (hi[1] - lo[1]) / 2.],
+    })
+}
+
 fn footprint(faces: &Value) -> Option<Rect> {
     let planes: Vec<_> = faces["faces"]
         .as_array()?
@@ -252,10 +275,18 @@ impl Audit {
                 self.unchecked.push(name);
                 continue;
             };
-            let Some(rect) = footprint(&faces) else {
+            let Some(mut rect) = footprint(&faces) else {
                 self.unchecked.push(name);
                 continue;
             };
+            // a frame door: the body named like it is its hinge stile, the far stile closes it
+            if let Some(stile) = bodies.get(format!("{name} stile").as_str()) {
+                let Some(whole) = widen(rect, stile) else {
+                    self.unchecked.push(name);
+                    continue;
+                };
+                rect = whole;
+            }
 
             let mut parent = None;
             if fold {
@@ -446,6 +477,14 @@ impl Audit {
             for (side, wall) in [("Left", "Side L"), ("Right", "Side R")] {
                 let moving = format!("{base} {side}");
                 let fixed = format!("{cabinet} {wall}");
+                // a side not read (budget, failed read) is unchecked, not a mismatch
+                if let Some(missing) = [&moving, &fixed]
+                    .into_iter()
+                    .find(|n| !bores.contains_key(*n))
+                {
+                    self.unchecked.push(missing.clone());
+                    continue;
+                }
                 let candidates = |name: &str, d: f64| {
                     bores
                         .get(name)
@@ -512,9 +551,11 @@ fn bore(h: &Value, t: f64) -> [f64; 4] {
     ]
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn inspect(
     list: &mut Value,
     ours: &Value,
+    woodwork: &Value,
     design: &Value,
     run: Run,
     mut left: usize,
@@ -550,17 +591,30 @@ pub fn inspect(
         .filter_map(|b| Some((b["name"].as_str()?, &b["bbox"])))
         .collect();
     let mut cache = BTreeMap::new();
-    match run("joint.list", json!({})) {
-        Ok(joints) => audit.movements(ours, &joints, run, &mut left, &mut cache)?,
-        Err(_) => audit.unchecked.push("articulations".into()),
-    }
-    let drilled: std::collections::BTreeSet<_> = ours["bodies"]
+    // ponytail: the user's own boards are not drilled from here, as before, so a notch cut
+    // with a cylinder in one is not a bore; their DXF has an outline with no holes.
+    let drilled: std::collections::BTreeSet<_> = woodwork["bodies"]
         .as_array()
         .into_iter()
         .flatten()
         .filter(|b| b["face_types"]["cylinder"].as_u64() > Some(0))
         .filter_map(|b| b["name"].as_str())
         .collect();
+    // a DXF's holes come before the warnings: one read a drilled board kept for them
+    let reserve = match dxf {
+        true => (list["layouts"].as_array().into_iter().flatten())
+            .flat_map(|l| l["parts"].as_array().into_iter().flatten())
+            .filter(|p| p["part"].as_str().is_some_and(|n| drilled.contains(n)))
+            .count(),
+        false => 0,
+    };
+    let mut motion = left.saturating_sub(reserve);
+    left -= motion;
+    match run("joint.list", json!({})) {
+        Ok(joints) => audit.movements(ours, &joints, run, &mut motion, &mut cache)?,
+        Err(_) => audit.unchecked.push("articulations".into()),
+    }
+    left += motion;
     let mut skipped = Vec::new();
     let mut bores = BTreeMap::new();
     for layout in list["layouts"].as_array_mut().into_iter().flatten() {

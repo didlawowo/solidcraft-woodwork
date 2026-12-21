@@ -398,3 +398,21 @@ def test_front_gap_during_opening_is_a_warning(approval):
     cabinet = plugin(approval, "cabinet", {"doors": 2, "reveal": 3, "handles": "knob"})
     report = cli([cabinet, plugin(approval, "cutlist")])[-1]["result"]["fabrication"]
     assert any(v["kind"] == "clearance" for v in report["issues"]), report["issues"]
+
+
+def test_a_notch_in_your_own_board_does_not_block_saving(approval):
+    # Only Woodwork's boards are checked for bores: a cable notch cut with a cylinder on the
+    # edge of a board you drew is not a hole out of its part.
+    folder = ROOT / "dist" / "notched"
+    with own_profile(folder) as install:
+        install["params"]["approve"]["folders"].append(
+            {"name": "cutlists", "path": str(folder), "read": False, "write": True})
+        notched = [{"command": "solid.box", "params": {"length": "800 mm", "width": "400 mm", "height": "19 mm",
+                    "corner": [0, 0, 0], "name": "Desk", "body_name": "Desk"}},
+                   {"command": "solid.cylinder", "params": {"diameter": "60 mm", "height": "19 mm", "base": [400, 400, 0],
+                    "axis": "Z", "operation": "new", "name": "Notch", "body_name": "Notch"}},
+                   {"command": "solid.combine", "params": {"target": "Desk", "tools": ["Notch"], "operation": "cut"}},
+                   {"command": "material.assign", "params": {"bodies": ["Desk"], "material": "Oak"}}]
+        listed = cli([install, *notched, plugin(approval, "cutlist", {"file": "Desk", "format": "csv"})])[-1]["result"]
+        assert listed.get("saved") == "Desk.csv", listed.get("message")
+        assert not any(v["kind"] in ("bore", "bores") for v in listed["fabrication"]["issues"])

@@ -114,6 +114,10 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   `fabrication::enforce`, before any write, refuses only `bore` and `bores` issues,
   `oversize` parts and `off_rules` of reason `thickness`. A failed `model.faces`,
   `model.edges` or `joint.list` marks the part unchecked (a DXF still stops on its holes').
+  A frame door or drawer front (`<front> stile`) sweeps the box of both stiles, and its own
+  stile, rails and panel or glass are not obstacles. Only Woodwork's boards (`ours`) are read
+  for bores, as the DXF always did. For a DXF, one read per drilled board is kept before the
+  motion checks spend the rest; a slide side not read is unchecked, not a `rail_pattern`.
   Reproduce with `python build.py kitchen_motion`. The test replays the reported
   poses in memory with `joint.drive` and `inspect.interference` on the sample.
 - Door clashes (`cutlist::clashes`, #140, the reply's `clashes` and `Clash` CSV lines): a box

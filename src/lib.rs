@@ -3210,8 +3210,6 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 // ponytail: past the 256-command limit (less what this run used) the rest of
                 // the boards get outlines only, named in `dxf_holes_skipped`.
                 let mut left = 256usize.saturating_sub(4 + local.len());
-                // ponytail: the user's own boards are not among `ours`, so their DXF has an
-                // outline with no holes.
                 left = left.saturating_sub(2 + extra_reads);
                 (budget, dxf_file) = (left, true);
             } else {
@@ -3220,7 +3218,9 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     false,
                 );
             }
-            fabrication::inspect(&mut list, &measure, &design, run, budget, dxf_file, params)?;
+            fabrication::inspect(
+                &mut list, &measure, &ours, &design, run, budget, dxf_file, params,
+            )?;
             Ok(list)
         }
         "drawing" => {

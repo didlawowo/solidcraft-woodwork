@@ -183,6 +183,12 @@ impl Audit {
             if crate::hardware::is_model(name)
                 || name.starts_with("HW ")
                 || fronts.iter().any(|f| f.name == name)
+                // a frame door's other pieces (stile, rails, panel or glass) swing with it
+                || fronts.iter().any(|f| {
+                    f.travel.sign != 0.
+                        && bodies.contains_key(format!("{} stile", f.name).as_str())
+                        && name.strip_prefix(f.name.as_str()).is_some_and(|s| s.starts_with(' '))
+                })
                 || drawers
                     .iter()
                     .any(|base| name.strip_prefix(base).is_some_and(|s| s.starts_with(' ')))
