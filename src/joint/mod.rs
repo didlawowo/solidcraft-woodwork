@@ -6,7 +6,7 @@
 //! ...) and every cut an expression over its parameters, so the joints follow a resize: a row
 //! of holes is one cut and a `solid.pattern.rectangular` whose count follows the joint's
 //! length. The builders cut them while the cabinet is still on its component's origin, where a
-//! pattern keeps its copies (see CLAUDE.md).
+//! pattern keeps its copies (see AGENTS.md).
 //!
 //! The cut list counts the fasteners from a parameter per item (`<Prefix>_dowels`, ...): the
 //! sum of the rows' counts, so it follows a resize too.
