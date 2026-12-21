@@ -127,6 +127,6 @@ workflows so that upstream fixes merge without conflicts.
 - `racine-fichiers` : `build.py` — the upstream build entry point, called by CI and the docs.
 - `racine-fichiers` : `.coderabbit.yaml` — read at the root by CodeRabbit.
 - `racine-fichiers` : `PLAN.md`, `ROADMAP.md` — upstream planning files: the README links the roadmap, this file cites the plan.
-- `racine-parasite` : `.claude/` — kept from upstream: its skills entry is a one-line pointer to the shared skills folder, committed as a plain file, not a symlink.
+- `racine-parasite` : `.claude/` — kept from upstream: its skills entry points Claude Code to the shared skills folder (see Skills).
 - `pre-commit` : upstream has no pre-commit; formatting, lint and tests run in `python build.py` and the PR checks.
 - `socle-securite` : the fork is not in the shared repository catalogue, so the shared security files are not synced here.
