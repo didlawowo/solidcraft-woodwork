@@ -100,3 +100,23 @@ def test_kitchen_motion_and_slide_drilling(approval):
         assert check["count"] == 1 and not check["unchecked"] and not check["truncated"], check
         overlap = check["interferences"][0]
         assert {overlap["a"], overlap["b"]} == pair and overlap["volume_mm3"] > 0, overlap
+
+
+def test_shared_reveal_and_concealed_hinge(approval):
+    # Synthetic pin coordinates, not a manufacturer's hardware preset.
+    pins = '{"*":[[35,22],[28,43],[12,10],[7,12]]}'
+    steps = [plugin(approval, "cabinet", {"doors": 2, "width": 800, "shared_reveal": True,
+                                           "reveal": 3, "handles": "knob"}), MEASURE,
+             plugin(approval, "cutlist", {"hinge_paths": pins})]
+    result = cli(steps)
+    bounds = boxes(result[-2])
+    left, right = bounds["Cabinet Door L"], bounds["Cabinet Door R"]
+    assert (left[0], right[3], right[0] - left[3]) == (-398.5, 398.5, 3)
+    report = result[-1]["result"]["fabrication"]
+    assert len(report["handles"]) == 2 and not report["unchecked"]
+    paths = {m["part"]: m["offsets_mm"] for m in report["motions"]}
+    assert len(paths) == 2
+    for path in paths.values():
+        assert len(path) == 111 and max(map(abs, path[0])) < 1e-6
+    assert 9 < paths["Cabinet Door L"][90][0] < 10
+    assert -10 < paths["Cabinet Door R"][90][0] < -9

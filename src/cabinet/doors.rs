@@ -41,10 +41,15 @@ pub fn build(cabinet: &Cabinet) {
     let count = doors as usize;
     let first = usize::from(hinge_right && count != 2); // 1: the first door hinges on its right
     let per_cell = inset && dividers > 0.0 && doors == dividers + 1.0;
+    let side = if cabinet.shared_reveal && !inset {
+        format!("({er}/2)")
+    } else {
+        er.clone()
+    };
     let door_w = match per_cell {
         true => format!("({ecell} - 2*{er})"),
         false => format!(
-            "(({ew} - 2*{ein} - 2*{er} - {}*{er}) / {count})",
+            "(({ew} - 2*{ein} - 2*{side} - {}*{er}) / {count})",
             count.max(1) - 1
         ),
     };
@@ -64,7 +69,7 @@ pub fn build(cabinet: &Cabinet) {
         };
         let x0 = match per_cell {
             true => format!("{} + {er}", cabinet.cell_x(i as u32)),
-            false => format!("{ein} + {er} + ({door_w} + {er}) * {i}"),
+            false => format!("{ein} + {side} + ({door_w} + {er}) * {i}"),
         };
         kit.open(&part);
         // a shaker door's own name is its hinge stile's, which takes the cups

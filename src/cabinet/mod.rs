@@ -46,6 +46,7 @@ struct Cabinet<'a> {
     // The reveal around the fronts; how far the fronts' opening is inside the carcass's
     // outside (a panel when inset, which is also where the shelves start); and the y of the
     // fronts' front and back faces.
+    shared_reveal: bool,
     er: String,
     /// Grooved fronts' spacing and depth parameters, on a cabinet with fronts.
     egrooves: Option<[String; 2]>,
@@ -548,6 +549,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         eside_d,
         eshelf_d,
         emount,
+        shared_reveal: p["shared_reveal"] == true,
         er,
         egrooves,
         eframe,

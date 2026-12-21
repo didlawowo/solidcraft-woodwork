@@ -1,5 +1,7 @@
 # Corner cabinet
 
+On an overlay L, `shared_reveal` halves only the outer lateral end allowances, after calculating the vertical bounds. The fold gap and the diagonal cabinet geometry stay unchanged.
+
 Corner cabinets (L-shaped and diagonal): fronts, boards, corner hand, end panel names.
 
 - A diagonal corner cabinet's front is always at 45 degrees: its door and plinth are components

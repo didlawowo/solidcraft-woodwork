@@ -82,7 +82,16 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
 - `fabrication::inspect` uses `joint.list` and the world planes returned by
   `model.faces`. Each active named slide or door starts at its measured pose.
   Sample limits independently every 5 degrees or 20 mm at most, capped at 128
-  intervals per joint. A return panel follows the same fraction of its parent
+  intervals per joint. With hinge_paths the target step is 1 degree.
+  For a prescribed door rotation R, solve for translation T by intersecting
+  circles about A−RC and B−RD with radii |A−C| and |B−D|. Select the signed
+  branch through T=0 at closure. Reject unreachable or singular samples.
+  Reconstruct the local basis from the neutral leaf, mirror by joint sign
+  and apply the resulting world offset after the original rotation. See
+  motions[].offsets_mm, including the inherited row for the return.
+  Reproduce the 3 mm variant with
+  `python examples/kitchen.py /tmp/gap3.sc --gap-3` and run the cut list
+  with the example pin set in the usage guide. A return panel follows the same fraction of its parent
   hinge's travel. The two leaves of that hinge are not checked against one another.
   `axis_gap_mm` is the minimum over pose pairs of the largest separating-axis gap
   on the two rectangles and Z. It is a conservative clearance estimate, not the

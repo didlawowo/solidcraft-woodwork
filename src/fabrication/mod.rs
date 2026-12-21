@@ -1,6 +1,7 @@
 //! Test front envelopes in world mm without driving or changing the design.
 pub(crate) mod edges;
 mod envelopes;
+mod linkage;
 use crate::Run;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -167,6 +168,7 @@ fn unit(t: Travel) -> &'static str {
 
 #[derive(Default)]
 struct Audit {
+    profiles: linkage::Profiles,
     problems: Vec<Value>,
     unchecked: Vec<String>,
     motions: Vec<Value>,
@@ -196,12 +198,15 @@ impl Audit {
             .flatten()
             .filter_map(|b| Some((b["name"].as_str()?, &b["bbox"])))
             .collect();
-        let all: Vec<_> = joints["joints"]
+        let mut all: Vec<_> = joints["joints"]
             .as_array()
             .into_iter()
             .flatten()
             .filter(|j| j["suppressed"] != true)
             .collect();
+        // Folded returns inherit their parent's world displacement.
+        all.sort_by_key(|j| j["name"].as_str().is_some_and(|s| s.ends_with(" fold")));
+        let mut offsets = BTreeMap::<String, Vec<P>>::new();
         let mut fronts = Vec::new();
         let mut handles = Vec::new();
         for j in &all {
@@ -268,14 +273,34 @@ impl Audit {
             if slide {
                 self.slide_clearance(base, t, &bodies);
             }
-            let step = if slide { 20. } else { 5. };
+            let four_bar = !self.profiles.0.is_empty() && !slide;
+            let step = if slide {
+                20.
+            } else if four_bar {
+                1.
+            } else {
+                5.
+            };
             let n = ((t.limits[1] - t.limits[0]) / step).ceil().clamp(1., 128.) as usize;
+            let shifts = if let Some((owner, _)) = parent {
+                offsets
+                    .get(owner)
+                    .ok_or_else(|| format!("porte porteuse absente : {owner}"))?
+                    .clone()
+            } else if slide {
+                vec![[0.; 2]; n + 1]
+            } else {
+                self.profiles.shifts(&name, t, rect, n)?
+            };
+            let n = shifts.len() - 1;
             let sample = |rect| {
                 (0..=n)
                     .map(|k| {
                         let f = k as f64 / n as f64;
                         let r = t.pose(rect, f);
-                        parent.map_or(r, |(_, p)| p.pose(r, f))
+                        let mut moved = parent.map_or(r, |(_, p)| p.pose(r, f));
+                        moved.center = add(moved.center, shifts[k]);
+                        moved
                     })
                     .collect()
             };
@@ -299,6 +324,12 @@ impl Audit {
             cache.insert(name.clone(), faces);
             self.motions
                 .push(json!({"part":name,"unit":unit(t),"limits":t.limits,"samples":n+1}));
+            if four_bar {
+                let info = self.motions.last_mut().unwrap();
+                info["offsets_mm"] = json!(shifts);
+                info["mechanism"] = json!(if fold { "linked_fold" } else { "four_bar" });
+            }
+            offsets.insert(name.clone(), shifts);
             fronts.push(Front {
                 name,
                 z: [z0, z1],
@@ -485,6 +516,7 @@ pub fn inspect(
             .ok_or_else(|| format!("{key} : choisir une dimension de 1 à 250 mm"))
     };
     let mut audit = Audit {
+        profiles: linkage::Profiles::read(params)?,
         projection: setting("handle_projection", 35.)?,
         width: setting("handle_width", 30.)?,
         ..Audit::default()

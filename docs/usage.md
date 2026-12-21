@@ -1541,7 +1541,27 @@ inches as fractions to 1/32. It also:
   Move a filler, change the hinge side or limit the opening before trying again.
   This is a sampled check of rectangular fronts. It can miss contacts between samples
   and excludes drawer interiors. The 3 mm minimum applies throughout travel.
-  It does not resize existing fronts. A 2 mm reveal may block export.
+  It does not resize existing fronts. On new adjacent overlay cabinets, set
+  Reveal to 3 mm and enable **Partager le jeu latéral** on both. This leaves
+  1.5 mm at each outer side and 3 mm between leaves of one cabinet.
+  This applies to rectangular and L-shaped units. Inset and diagonal doors
+  keep their own mounting allowances.
+
+  For a concealed hinge enter `hinge_paths` in the cut list. Leave it empty
+  for the original fixed pivot. Use a JSON object keyed by door body name,
+  with `*` as an optional fallback. Each value lists four [x,y] pivot centres
+  in mm with the door closed. Measure from the outside front corner on
+  the hinge side, X towards the free edge and Y into the cabinet. Enter
+  the two fixed pins A,B then the moving pins C,D connected by AC and BD.
+  Supply every main door. For example, the following is a synthetic test
+  mechanism, **not** an approved hardware preset.
+
+  `{"*":[[35,22],[28,43],[12,10],[7,12]]}`
+
+  The audit translates the rotated door, handle and any folded return.
+  SolidCraft's native joint and its viewport still use a fixed pivot.
+  Verify the pins for each plate, overlay and opening limit before making parts.
+  The mechanism does not check the links themselves for interference. A 2 mm reveal may block export.
   The check moves a box around each detected handle fixing or pair of fixings.
   Set `handle_projection` (35 mm) and `handle_width` (30 mm, added to the span
   between screws) to suit your hardware. Model walls as solid bodies. Contacts

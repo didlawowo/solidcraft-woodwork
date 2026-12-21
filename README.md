@@ -73,6 +73,9 @@ Under **Plugins > Woodwork**, and as buttons on the ribbon:
   wing past one end, on two legs or folding down. Pick a piece of it to change it.
 - **Drawing**: an A3 shop drawing per cabinet, with front, right and iso views, its sizes and
   its boards.
+- **Door travel**: supply measured four-bar hinge pins to check moving fronts and handles
+  in the cut list. See the [3 mm kitchen simulation](docs/images/kitchen-linkage.png)
+  for an example using illustrative dimensions.
 - **Cut list**: every Woodwork board with its size, edge banding and grain, the hardware to buy, a cost
   estimate from your prices, worktops bought to length (or on the sheets in a sheet
   material), a warning for doors that hit a neighbour's front when open, and
