@@ -182,7 +182,7 @@ def test_joints_that_leave_no_room_for_casters_are_refused(approval):
     steps += [pick(*[f"N{i} Side L" for i in range(1, 14)]),
               plugin(approval, "base", {"name": "Row", "frame_material": "timber", "timber_thickness": 150})]
     error = refused(steps)
-    assert "no room for the caster blocks" in error, error
+    assert "ne laissent pas de place pour les cales de roulette sous le bâti" in error, error
 
 
 def test_a_stiffener_on_a_corner_block_is_refused(approval):

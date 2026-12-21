@@ -201,8 +201,8 @@ def test_a_rebuild_says_what_it_would_lose_and_waits_for_rebuild_anyway(approval
     # nothing was built; a failed step stops the script, the step before it shows the design
     error = refused([*gave, select("A Door L"), plugin(approval, "edit", {"doors": 1})])
     assert error.removeprefix("Woodwork: ") == (
-        "`A` would lose what Woodwork did not make: features `Fillet 1`. Tick Rebuild "
-        "anyway to build it again without them, or move them out of the cabinet first."), error
+        "`A` ferait perdre ce que Woodwork n'a pas fabriqué : features `Fillet 1`. Cocher "
+        "Reconstruire quand même pour le reconstruire sans eux, ou les déplacer hors du caisson d'abord."), error
     # ticked: built, the fillet gone, and the reply says what that lost
     results = cli([*gave, select("A Door L"), plugin(approval, "edit", {"doors": 1, "rebuild_anyway": True}), timeline])
     reply = results[6]["result"]

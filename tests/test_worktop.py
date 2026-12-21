@@ -427,7 +427,7 @@ def test_two_worktops_may_not_share_their_saved_values(approval):
     script = ROOT / "dist" / "refused-shared-name.json"
     script.write_text(json.dumps(flat(steps)), encoding="utf-8")
     done = subprocess.run([CLI, "run", str(script), "--quiet"], capture_output=True, text=True)
-    assert done.returncode and "would share its saved values with `Bench top`" in done.stderr, done.stderr
+    assert done.returncode and "`Bench-top` partagerait ses valeurs sauvegardées avec `Bench top`" in done.stderr, done.stderr
 
 
 # A 2420 x 1200 island over one 1200 wide cabinet, as a torsion box (#380) of 18 mm birch

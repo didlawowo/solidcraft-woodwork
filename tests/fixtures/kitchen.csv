@@ -1,0 +1,12 @@
+Qty,Finished length (mm),Finished width (mm),Thickness (mm),Material,Grain,Banding,Parts
+1,684,414,6,"MDF",,,"Base 2 Back"
+1,684,564,6,"MDF",,,"Base 1 Back"
+5,540,414,18,"MDF",,W1,"Base 2 Top, Base 2 Bottom, Base 2 Shelf 1, Base 2 Shelf 2, Base 2 Shelf 3"
+5,564,540,18,"MDF",,L1,"Base 1 Top, Base 1 Bottom, Base 1 Shelf 1, Base 1 Shelf 2, Base 1 Shelf 3"
+2,716,222,18,"Oak",yes,L2 W2,"Base 2 Door L, Base 2 Door R"
+2,716,297,18,"Oak",yes,L2 W2,"Base 1 Door L, Base 1 Door R"
+4,720,560,18,"MDF",,L1,"Base 1 Side L, Base 1 Side R, Base 2 Side L, Base 2 Side R"
+
+Edge banding 1 mm,Thickness (mm),Metres with 10 % waste
+"MDF",18,8.547
+"Oak",18,8.584

@@ -62,7 +62,7 @@ def test_drawers_on_metal_slides_and_on_a_cabinet_made_with_drawers(approval):
     assert len([n for n in box if " Drawer " in n]) == 3 * 6, sorted(box)
     assert fronts(boxes(three[4])) == [[2, 239.333], [241.333, 381.333], [383.333, 620.667]], fronts(boxes(three[4]))
     why = refused([plugin(approval, "cabinet", {"drawers": 3}), *run("Cabinet Side L", action="top", front=140)])
-    assert "Front height: 140 mm doesn't fit; 0 mm is left" in why, why
+    assert "Hauteur de façade : 140 mm ne convient pas ; il reste 0 mm" in why, why
 
 
 def test_drawers_on_the_runner_pitch(approval):
