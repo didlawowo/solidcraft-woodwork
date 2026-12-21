@@ -1438,11 +1438,12 @@ fn named_assemblies(boards: &[Board], names: &[&str]) -> Vec<Assembly> {
 }
 
 /// Under a drawing: the numbers of the boards hidden in it, but those shown or in a detail.
-fn hidden_list(ops: &mut Vec<u8>, drawn: &Drawn, shown_elsewhere: &[usize]) {
-    let mut hidden = drawn.hidden.clone();
+fn hidden_list(ops: &mut Vec<u8>, drawn: &[&Drawn], shown_elsewhere: &[usize]) {
+    let mut hidden: Vec<usize> = drawn.iter().flat_map(|d| d.hidden.clone()).collect();
     hidden.sort_unstable();
     hidden.dedup();
-    hidden.retain(|n| !drawn.centres.iter().any(|c| c.2 == *n) && !shown_elsewhere.contains(n));
+    let shown = |n: usize| drawn.iter().any(|d| d.centres.iter().any(|c| c.2 == n));
+    hidden.retain(|&n| !shown(n) && !shown_elsewhere.contains(&n));
     if hidden.is_empty() {
         return;
     }
@@ -1543,7 +1544,7 @@ fn exploded_pages(
     let detailed: Vec<usize> = (details.iter().flatten())
         .filter_map(|&i| parts[i].num)
         .collect();
-    hidden_list(&mut ops, &drawn, &detailed);
+    hidden_list(&mut ops, &[&drawn], &detailed);
     bubbles(&mut ops, &anchors);
     let mut pages = vec![ops];
     // each detail from the design's boards, exploded among themselves
@@ -1564,7 +1565,7 @@ fn exploded_pages(
         let scale = fit(bounds(&set, &FRONT_LEFT), frame);
         let drawn = draw(&set, &FRONT_LEFT, frame, scale, true);
         ops.extend(&drawn.ops);
-        hidden_list(&mut ops, &drawn, &[]);
+        hidden_list(&mut ops, &[&drawn], &[]);
         bubbles(&mut ops, &one_each(&drawn, &set, |_| true));
         pages.push(ops);
     }
@@ -1838,11 +1839,124 @@ fn set_pages(
     ));
     let drawn = draw(&chosen, &FRONT_LEFT, frame, scale, true);
     ops.extend(&drawn.ops);
-    hidden_list(&mut ops, &drawn, &[]);
+    hidden_list(&mut ops, &[&drawn], &[]);
     let anchors = one_each(&drawn, &chosen, |_| true);
     let taken = sizes(&mut ops, &drawn, &anchors, parts);
     bubbles_clear_of(&mut ops, &anchors, taken);
     pages.push(ops);
+    pages
+}
+
+/// The least height (points) of an assembly's drawing on a page it shares with others; an
+/// assembly whose nomenclature alone leaves it less goes on pages of its own (`set_pages`).
+const PACKED_ROOM: f64 = 170.0;
+/// The most assemblies drawn on one page.
+const PACKED_MOST: usize = 4;
+
+/// The assemblies on as few pages as they fit, up to `PACKED_MOST` on a page: one nomenclature
+/// of all its boards, then a cell for each assembly (two abreast), its name, how many identical
+/// copies the design has and its scale over its boards set apart, at least `PACKED_ROOM` high.
+/// Each page with the places in `groups` it draws.
+fn packed_pages(
+    boards: &[Board],
+    groups: &[Assembly],
+    names: &[&str],
+    parts: &[Value],
+    tables: &[String],
+    title: &str,
+) -> Vec<(Vec<u8>, Vec<usize>)> {
+    let note = "Les ensembles éclatés chacun seul, leurs pièces numérotées comme dans la liste de \
+                débit.";
+    let top = H - M - 56.0 - 11.0 * wrap(note, 9.0, W - 2.0 * M).len() as f64;
+    let floor = exploded_frame(&mut Vec::new(), tables).1;
+    let set = |on: &[usize]| -> Vec<usize> {
+        (on.iter())
+            .flat_map(|&g| groups[g].boards.iter().copied())
+            .collect()
+    };
+    let rows = |on: &[usize]| nomenclature_rows(boards, &set(on), names, parts);
+    let table = |on: &[usize]| NOMENCLATURE_HEAD + rows(on).iter().map(row_height).sum::<f64>();
+    // the height each cell gets with `on` on a page
+    let cell = |on: &[usize]| {
+        let lines = on.len().div_ceil(if on.len() == 1 { 1 } else { 2 });
+        (top - table(on) - 10.0 - floor) / lines as f64
+    };
+    let mut pages = Vec::new();
+    let mut k = 0;
+    while k < groups.len() {
+        let mut on = vec![k];
+        while on.len() < PACKED_MOST && k + on.len() < groups.len() {
+            let more: Vec<usize> = (k..=k + on.len()).collect();
+            if cell(&more) < PACKED_ROOM {
+                break;
+            }
+            on = more;
+        }
+        k += on.len();
+        if on.len() == 1 && cell(&on) < PACKED_ROOM {
+            let group = &groups[on[0]];
+            let copies = match group.copies.len() {
+                1 => String::new(),
+                n => format!(" Il revient {n} fois à l'identique dans le meuble."),
+            };
+            let alone = set_pages(
+                boards,
+                &group.boards,
+                names,
+                parts,
+                tables,
+                &format!("{title} — {}", group.name),
+                &format!(
+                    "L'ensemble {} éclaté seul, ses pièces numérotées comme dans la liste de \
+                     débit.{copies}",
+                    group.name
+                ),
+                |b| apart(b, APART),
+            );
+            pages.extend(alone.into_iter().map(|page| (page, on.clone())));
+            continue;
+        }
+        let mut ops = Vec::new();
+        head(&mut ops, &format!("{title} — Ensembles"), note);
+        let above = top - nomenclature(&mut ops, &rows(&on), top) - 10.0;
+        let frame = exploded_frame(&mut ops, tables);
+        let cols = if on.len() == 1 { 1 } else { 2 };
+        let (wide, high) = (frame.2 / cols as f64, cell(&on));
+        let (mut drawn, mut anchors, mut taken) = (Vec::new(), Vec::new(), Vec::new());
+        for (n, &g) in on.iter().enumerate() {
+            let (x, y) = (
+                frame.0 + wide * (n % cols) as f64,
+                above - high * (n / cols + 1) as f64,
+            );
+            let chosen: Vec<Board> = groups[g].boards.iter().map(|&i| boards[i]).collect();
+            let chosen = apart(&chosen, APART);
+            let copies = match groups[g].copies.len() {
+                1 => String::new(),
+                n => format!(" — {n} exemplaires"),
+            };
+            // a long name wraps within its cell, the drawing under it
+            let name = wrap(&format!("{}{copies}", groups[g].name), 9.0, wide - 12.0);
+            let mut line = y + high - 12.0;
+            for part in &name {
+                ops.extend(label(x, line, 9.0, true, INK, part, false));
+                line -= 11.0;
+            }
+            let room = Frame(x + 6.0, y + 6.0, wide - 12.0, line - y - 18.0);
+            let scale = fit(bounds(&chosen, &FRONT_LEFT), room);
+            ops.extend(label(x, line, 8.0, false, GREY, &scale_text(scale), false));
+            let one = draw(&chosen, &FRONT_LEFT, room, scale, true);
+            ops.extend(&one.ops);
+            let mine = one_each(&one, &chosen, |_| true);
+            taken.extend(sizes(&mut ops, &one, &mine, parts));
+            anchors.extend(mine);
+            drawn.push(one);
+        }
+        // the page's bubbles at once, so that those of two cells keep clear of each other and
+        // of the sizes written
+        bubbles_clear_of(&mut ops, &anchors, taken);
+        hidden_list(&mut ops, &drawn.iter().collect::<Vec<_>>(), &[]);
+        pages.push((ops, on));
+    }
     pages
 }
 
@@ -1895,8 +2009,7 @@ fn fronts_page(boards: &[Board], title: &str, tables: &[String]) -> Option<Vec<u
 }
 
 /// The furniture's carcass exploded on its own, the boards outside the assemblies, numbered,
-/// with its nomenclature, then a page for each assembly: exploded on its own, as big as the
-/// page lets it, numbered, with its nomenclature and how many identical copies the design has.
+/// with its nomenclature, then the assemblies, several on a page (`packed_pages`).
 #[allow(clippy::too_many_arguments)]
 fn assembly_pages(
     boards: &[Board],
@@ -1916,45 +2029,31 @@ fn assembly_pages(
     let carcass: Vec<usize> = (0..boards.len())
         .filter(|&i| boards[i].num.is_some() && !grouped(i))
         .collect();
-    let sets: Vec<Vec<Vec<u8>>> = (groups.iter())
-        .map(|group| {
-            let copies = match group.copies.len() {
-                1 => String::new(),
-                n => format!(" Il revient {n} fois à l'identique dans le meuble."),
-            };
-            set_pages(
-                boards,
-                &group.boards,
-                names,
-                parts,
-                tables,
-                &format!("{title} — {}", group.name),
-                &format!(
-                    "L'ensemble {} éclaté seul, ses pièces numérotées comme dans la liste de \
-                     débit.{copies}",
-                    group.name
-                ),
-                |b| apart(b, APART),
-            )
-        })
-        .collect();
+    let packed = packed_pages(boards, groups, names, parts, tables, title);
     // the carcass's pages first, their count known once drawn: twice at most, a page more
     // moving the numbers its note gives
     let mut carcass_pages: Vec<Vec<u8>> = Vec::new();
     let mut count = usize::from(!carcass.is_empty());
     for _ in 0..3 {
         let mut at = first + count;
-        let listed: Vec<String> = (groups.iter().zip(&sets))
-            .map(|(g, pages)| {
-                let text = format!("{} page {at}", g.name);
-                at += pages.len();
-                text
-            })
-            .collect();
+        // each page with the assemblies it starts, an assembly over pages named on its first
+        let mut listed: Vec<String> = Vec::new();
+        let mut named: Vec<usize> = Vec::new();
+        for (_, on) in &packed {
+            let fresh: Vec<&str> = (on.iter())
+                .filter(|g| !named.contains(g))
+                .map(|&g| groups[g].name.as_str())
+                .collect();
+            if !fresh.is_empty() {
+                listed.push(format!("page {at} : {}", fresh.join(", ")));
+            }
+            named.extend(on);
+            at += 1;
+        }
         let note = format!(
             "Le châssis seul, éclaté : chaque pièce porte le numéro de sa ligne dans la liste de \
-             débit (colonne N°). Les ensembles ont chacun leur page : {}.",
-            listed.join(", ")
+             débit (colonne N°). Les ensembles suivent, {}.",
+            listed.join(" ; ")
         );
         carcass_pages = set_pages(
             boards,
@@ -1973,7 +2072,7 @@ fn assembly_pages(
     }
     carcass_pages
         .into_iter()
-        .chain(sets.into_iter().flatten())
+        .chain(packed.into_iter().map(|(page, _)| page))
         .collect()
 }
 
@@ -2282,6 +2381,46 @@ mod tests {
         let moved = apart(&[shelf, back, front], EXPLODE);
         assert!(moved[1].hi[1] <= moved[0].lo[1] + 1e-6, "{:?}", moved);
         assert!(moved[2].hi[1] <= moved[1].lo[1] + 1e-6, "{:?}", moved);
+    }
+
+    #[test]
+    fn small_assemblies_share_a_page() {
+        let at = |x: f64, n| Board {
+            num: Some(n),
+            ..board([x, 0.0, 0.0], [x + 400.0, 400.0, 19.0], false)
+        };
+        let boards: Vec<Board> = (0..6).map(|i| at(500.0 * i as f64, i + 1)).collect();
+        let group = |g: usize| Assembly {
+            name: format!("tiroir {g}"),
+            boards: vec![2 * g, 2 * g + 1],
+            copies: vec![vec![2 * g, 2 * g + 1]],
+        };
+        let groups: Vec<Assembly> = (0..3).map(group).collect();
+        let pages = packed_pages(&boards, &groups, &[], &[], &[], "Meuble");
+        assert_eq!(
+            pages.iter().map(|p| p.1.clone()).collect::<Vec<_>>(),
+            [vec![0, 1, 2]]
+        );
+    }
+
+    #[test]
+    fn a_shared_page_writes_the_sizes_of_its_big_boards() {
+        let parts = [json!({"length": 546, "width": 540, "thickness": 10})];
+        let fond = Board {
+            num: Some(1),
+            ..board([0.0; 3], [546.0, 540.0, 10.0], false)
+        };
+        let groups = [Assembly {
+            name: "tiroir".into(),
+            boards: vec![0],
+            copies: vec![vec![0]],
+        }];
+        let pages = packed_pages(&[fond], &groups, &[], &parts, &[], "Meuble");
+        // once in the nomenclature, once under the board's number
+        assert_eq!(
+            String::from_utf8_lossy(&pages[0].0).matches("546").count(),
+            2
+        );
     }
 
     #[test]
