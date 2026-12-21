@@ -446,4 +446,4 @@ def test_the_runner_pitch_refuses_a_pitch_under_32_mm(approval):
     # #259: 1 to 31 mm has no room for a groove and a box at once. The field's name comes first,
     # as the bounds' messages have it, so the dialog's hint lands on Runner pitch.
     error = refused([plugin(approval, "settings", {"slide_type": "wood", "runner_pitch": 20})])
-    assert "`runner_pitch` must be 0 (off) or 32 mm or more" in error, error
+    assert "`runner_pitch` doit être 0 (désactivé) ou 32 mm ou plus" in error, error

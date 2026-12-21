@@ -70,7 +70,7 @@ def test_not_beside_a_cabinet_and_on_a_moved_one(approval):
     assert box["D Side L"][0] == 968 and box["D Side L"][1] == -280, box["D Side L"]
     # one panel a side, of any kind
     reason = refused([*start, select("B Side R"), plugin(approval, "panel", {"kind": "filler"})])
-    assert reason and "already has an end panel on its right" in reason, reason
+    assert reason and "`B` a déjà an end panel sur son right" in reason, reason
     reason = refused([plugin(approval, "corner", {"name": "K"}), select("K Side L"), plugin(approval, "panel", {})])
     assert reason and "`K` is a corner cabinet" in reason, reason
     # not where another cabinet stands, on either cabinet of the pair
