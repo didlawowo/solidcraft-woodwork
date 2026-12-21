@@ -804,7 +804,13 @@ struct Drawn {
     centres: Vec<(f64, f64, usize, usize)>,
     /// the numbers of the boards wholly hidden by others in this view
     hidden: Vec<usize>,
+    /// the boards (places in the boards drawn) whose anchor is on a face at least `WIDE` across
+    /// both ways on the page: room for their sizes under their number
+    wide: Vec<usize>,
 }
+
+/// How wide (points, both ways) a board's face is drawn for its sizes to go under its number.
+const WIDE: f64 = 40.0;
 
 type Quad = [(f64, f64); 4];
 
@@ -868,6 +874,7 @@ fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64, tinted: bool) 
         ops: b"0.22 G 0.45 w 1 j\n".to_vec(),
         centres: Vec::new(),
         hidden: Vec::new(),
+        wide: Vec::new(),
     };
     // each board's faces as drawn, in the order drawn
     let mut faces: Vec<Vec<Quad>> = Vec::new();
@@ -920,10 +927,19 @@ fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64, tinted: bool) 
         let mut own = faces[k].clone();
         own.sort_by(|a, b| area(b).total_cmp(&area(a)));
         let later = &faces[k + 1..];
-        let seen =
-            (own.iter().flat_map(samples)).find(|&p| !later.iter().flatten().any(|q| inside(q, p)));
+        let seen = own.iter().find_map(|q| {
+            let free = samples(q).into_iter();
+            let free = free.filter(|&p| !later.iter().flatten().any(|o| inside(o, p)));
+            free.map(|p| (p, q)).next()
+        });
+        let across = |q: &Quad, k: usize| (q[k].0 - q[0].0).hypot(q[k].1 - q[0].1);
         match seen {
-            Some((x, y)) => drawn.centres.push((x, y, num, i)),
+            Some(((x, y), q)) => {
+                drawn.centres.push((x, y, num, i));
+                if across(q, 1) >= WIDE && across(q, 3) >= WIDE {
+                    drawn.wide.push(i);
+                }
+            }
             None => drawn.hidden.push(num),
         }
     }
@@ -1523,6 +1539,42 @@ fn one_each(
     best.iter().map(|c| (c.0, c.1, c.2.to_string())).collect()
 }
 
+/// Under each number of `anchors` (from `one_each`) on a board of `drawn.wide`, its row's length
+/// × width in the list (`parts`, rows numbered from 1), so that a big board's size reads on the
+/// drawing.
+// ponytail: written under the number's own point; a bubble that another moved onto it covers it
+fn sizes(ops: &mut Vec<u8>, drawn: &Drawn, anchors: &[(f64, f64, String)], parts: &[Value]) {
+    for (x, y, _) in anchors {
+        let Some(c) = (drawn.centres.iter()).find(|c| c.0 == *x && c.1 == *y) else {
+            continue;
+        };
+        let row = (c.2.checked_sub(1).and_then(|k| parts.get(k))).unwrap_or(&Value::Null);
+        if !drawn.wide.contains(&c.3) || row["length"].is_null() {
+            continue;
+        }
+        let (l, w) = (
+            super::fr::num(&row["length"]),
+            super::fr::num(&row["width"]),
+        );
+        let text = format!("{l} × {w}");
+        // no sizes where another number stands on them
+        let (half, at) = (width(&text, 7.0) / 2.0 + 9.0, y - 12.5);
+        let near = |o: &(f64, f64, String)| (o.0 - x).abs() < half && (o.1 - at).abs() < 12.0;
+        if anchors.iter().any(|o| o.0 != *x && near(o)) {
+            continue;
+        }
+        ops.extend(label(
+            x - width(&text, 7.0) * 0.53,
+            y - 15.0,
+            7.0,
+            false,
+            INK,
+            &text,
+            false,
+        ));
+    }
+}
+
 /// The rows of a nomenclature of the boards `set` (places in `boards`): for each number, the
 /// number, how many of `set` carry it, their names, the row's sizes and material in the list
 /// (`parts`, its rows numbered from 1).
@@ -1716,7 +1768,9 @@ fn set_pages(
     let drawn = draw(&chosen, &FRONT_LEFT, frame, scale, true);
     ops.extend(&drawn.ops);
     hidden_list(&mut ops, &drawn, &[]);
-    bubbles(&mut ops, &one_each(&drawn, &chosen, |_| true));
+    let anchors = one_each(&drawn, &chosen, |_| true);
+    sizes(&mut ops, &drawn, &anchors, parts);
+    bubbles(&mut ops, &anchors);
     pages.push(ops);
     pages
 }
@@ -1980,6 +2034,23 @@ pub fn of(bodies: &Value, tree: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_big_board_has_its_sizes_under_its_number() {
+        let parts = [json!({"length": 546, "width": 540, "thickness": 10})];
+        let written = |hi: [f64; 3]| {
+            let b = [Board {
+                num: Some(1),
+                ..board([0.0; 3], hi, false)
+            }];
+            let drawn = draw(&b, &FRONT_LEFT, Frame(0.0, 0.0, 400.0, 400.0), 0.5, true);
+            let mut ops = Vec::new();
+            sizes(&mut ops, &drawn, &one_each(&drawn, &b, |_| true), &parts);
+            !ops.is_empty()
+        };
+        assert!(written([546.0, 540.0, 10.0]));
+        assert!(!written([546.0, 40.0, 10.0]));
+    }
 
     fn board(lo: [f64; 3], hi: [f64; 3], drawer: bool) -> Board {
         let num = None;
