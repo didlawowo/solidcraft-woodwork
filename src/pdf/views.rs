@@ -943,9 +943,12 @@ fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64, tinted: bool) 
         let on_face = |q: &Quad, p| inside(q, p) && !later.iter().flatten().any(|o| inside(o, p));
         let clear = |q: &Quad, x: f64, y: f64, half: f64| {
             let (top, foot) = (y - SIZES_TOP, y - SIZES_FOOT);
-            let ends = [x - half, x + half].map(|px| [(px, top), (px, foot)]);
+            // every 6 points across, so that no narrow board in front slips between
+            let steps = (half / 3.0).ceil() as i32;
+            let across = (-steps..=steps).map(|n| x + half * n as f64 / steps as f64);
+            let points: Vec<(f64, f64)> = across.flat_map(|px| [(px, top), (px, foot)]).collect();
             [(x, top), (x, foot)].iter().all(|&p| on_face(q, p))
-                && (ends.iter().flatten()).all(|&p| on_face(q, p) || !others(p))
+                && points.iter().all(|&p| on_face(q, p) || !others(p))
         };
         match seen {
             Some(((x, y), q)) => {
@@ -1593,18 +1596,23 @@ fn sizes(
         let near =
             |o: &(f64, f64, String)| (o.0 - x).abs() < half + 9.0 && (o.1 - mid).abs() < 13.0;
         let crowded = (anchors.iter().enumerate()).any(|(j, o)| j != k && near(o));
-        if half > room || crowded {
+        // discs along the sizes, under their own number's disc
+        let r = (SIZES_FOOT - SIZES_TOP) / 2.0;
+        let mut discs = Vec::new();
+        let mut at = -half + r;
+        while at < half {
+            discs.push((x + at, mid, r));
+            at += r;
+        }
+        discs.push((x + half - r, mid, r));
+        let on_sizes = (discs.iter()).any(|d| {
+            (taken.iter()).any(|t: &(f64, f64, f64)| (d.0 - t.0).hypot(d.1 - t.1) < d.2 + t.2)
+        });
+        if half > room || crowded || on_sizes {
             continue;
         }
         ops.extend(label(x - half, y - 17.5, 7.0, false, INK, &text, false));
-        // discs along the sizes, under their own number's disc
-        let r = (SIZES_FOOT - SIZES_TOP) / 2.0;
-        let mut at = -half + r;
-        while at < half {
-            taken.push((x + at, mid, r));
-            at += r;
-        }
-        taken.push((x + half - r, mid, r));
+        taken.extend(discs);
     }
     taken
 }
