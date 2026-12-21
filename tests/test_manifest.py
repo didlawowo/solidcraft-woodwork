@@ -16,7 +16,9 @@ PICKS = "x-solidcraft-selection"  # a pick field of another name (Cabinet's Line
 # dialog's order needs; the entries with a field a call may leave out draw them as declared.
 MAY_BE_EMPTY = {("cabinet", "selection"), ("material", "selection"), ("panel", "selection"),
                 ("base", "selection"), ("bolts", "selection"), ("worktop", "selection"),
-                ("drawing", "selection"), ("drawers", "selection"), ("cutlist", "reply")}
+                ("drawing", "selection"), ("drawers", "selection"), ("cutlist", "reply"),
+                # Prefilled, and emptied to fall back on the sheet size or the generic check.
+                ("settings-cutlist", "sheets"), ("settings-cutlist", "thicknesses")}
 
 
 def conditions(condition):
