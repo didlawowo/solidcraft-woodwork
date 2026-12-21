@@ -47,9 +47,20 @@ def test_kitchen_motion_and_slide_drilling(approval):
         assert slide["matched_sides"] == 2 and slide["required_mm"] == 12.7, slide
         assert all(abs(g - 12.7) < 0.01 for g in slide["side_gaps_mm"]), slide
     assert report["drilled_panels"] == 80 and report["holes"] == 734, report
-    assert report["edge_holes_out_of_scope"] == 144
-    assert all(v["kind"] == "collision" for v in report["issues"]), report["issues"]
-    pairs = [set(v["parts"]) for v in report["issues"]]
+    checks = report["edge_checks"]
+    assert report["edge_holes"] == len(checks) == 144
+    assert all(c["mate"] and c["error"] is None for c in checks)
+    assert len({(c["part"], tuple(c["centre_mm"])) for c in checks}) == 144
+    assert report["min_front_gap_mm"] == 3
+    assert len(report["handles"]) == 19 and report["fixed_bodies"] == 103
+    from collections import Counter
+    assert Counter(i["kind"] for i in report["issues"]) == {
+        "collision": 21, "clearance": 7, "handle": 26, "obstacle": 3,
+    }
+    assert any(i["parts"] == [a + " / poignée", b] and i["at"] == [90, 90]
+               for i in report["issues"])
+    collisions = [i for i in report["issues"] if i["kind"] == "collision"]
+    pairs = [set(v["parts"]) for v in collisions]
     assert {a, b} in pairs and {drawer + " Front", door} in pairs
     assert len(results) == 13
     for check, count in zip(results[3::3], (0, 0, 1, 1)):
@@ -59,7 +70,7 @@ def test_kitchen_motion_and_slide_drilling(approval):
     # The return panel of this kitchen folds through 90° as its parent turns 110°.
     replay = []
     assert len(pairs) == 21
-    for issue in report["issues"]:
+    for issue in collisions:
         for name, value in zip(issue["parts"], issue["at"]):
             if name == "Corner Door return":
                 replay.append(drive("Corner Door hinge", value * 110 / 90))
@@ -70,6 +81,18 @@ def test_kitchen_motion_and_slide_drilling(approval):
                 joint = name + " hinge"
             replay.append(drive(joint, value))
         replay.append(interference(*issue["parts"]))
+    for issue in report["issues"]:
+        if issue["kind"] == "obstacle":
+            first, second = issue["parts"]
+            replay.extend([drive(first + " hinge", issue["at"][0]), interference(first, second)])
+            pairs.append({first, second})
+    # Envelope at the fixing hole with both doors at 90 degrees.
+    replay.extend([drive(a + " hinge", 90), drive(b + " hinge", 90),
+                   {"command": "solid.box", "params": {
+                       "body_name": "Knob", "name": "Knob", "corner": [1098, -422, 1487],
+                       "length": "35 mm", "width": "30 mm", "height": "30 mm"}},
+                   interference("Knob", b)])
+    pairs.append({"Knob", b})
     results = cli(replay, "--in", str(ROOT / "examples" / "kitchen.sc"))
     checked = [r for r in results if "interferences" in r]
     assert len(checked) == len(pairs)

@@ -220,6 +220,8 @@
           "type": "object", "x-solidcraft-icon": "icons/cutlist.svg", "x-solidcraft-field-order": "declared",
           "required": ["format", "diagrams"],
           "properties": {
+            "handle_projection": {"type":"number","title":"Saillie des poignées (mm)","description":"Encombrement estimé depuis la face extérieure, boutons compris.","default":35,"minimum":1,"maximum":250},
+            "handle_width": {"type":"number","title":"Largeur des poignées (mm)","description":"Largeur du bouton ou de la barre, ajoutée à l’entraxe pour estimer la longueur totale.","default":30,"minimum":1,"maximum":250},
             "format": { "type": "string", "title": "Format", "description": "Format du fichier créé par « Enregistrer sous ».", "oneOf": [{"const": "pdf", "title": "PDF"}, {"const": "csv", "title": "CSV"}, {"const": "labels", "title": "Étiquettes (PDF)", "description": "24 étiquettes autocollantes sur une feuille A4."}, {"const": "dxf", "title": "DXF", "description": "Un plan par panneau pour une machine CNC."}], "default": "pdf", "x-solidcraft-visible-when": {"not": {"field": "file", "eq": ""}} },
             "diagrams": { "type": "string", "title": "Plans de découpe", "description": "Un plan de chaque panneau dans le PDF.", "oneOf": [{"const": "yes", "title": "Oui"}, {"const": "no", "title": "Non"}], "default": "yes", "x-solidcraft-visible-when": {"field": "format", "eq": "pdf"} },
             "file": { "type": "string", "title": "Enregistrer sous", "description": "Enregistrement dans le dossier autorisé lors de l'installation.", "default": "", "maxLength": 80 },

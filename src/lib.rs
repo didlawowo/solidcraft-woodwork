@@ -3220,7 +3220,7 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     false,
                 );
             }
-            fabrication::inspect(&mut list, &ours, &design, run, budget, dxf_file)?;
+            fabrication::inspect(&mut list, &measure, &design, run, budget, dxf_file, params)?;
             Ok(list)
         }
         "drawing" => {

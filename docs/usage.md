@@ -1533,18 +1533,25 @@ inches as fractions to 1/32. It also:
   name says otherwise (MDF, HDF, Isorel, melamine or bilaminé, particleboard, OSB, laminate but not laminated timber, glass, metal), with its
   length along its longest side;
 - checks the sweep of Woodwork doors and drawer fronts against each other, even if
-  the design shows them open. **Save as** refuses collisions, less than 1 mm clearance
+  the design shows them open. **Save as** refuses collisions, less than 3 mm clearance
   between moving fronts, incompatible side-mounted slide clearances or drilling, and
   incomplete checks reported under `fabrication.unchecked`. Leave the filename empty
   for a diagnostic reply. A pair may only collide when both are open. Check the two
   positions under `fabrication.issues[].at`, in the order of `parts` and `units`.
   Move a filler, change the hinge side or limit the opening before trying again.
   This is a sampled check of rectangular fronts. It can miss contacts between samples
-  and excludes handles, adjacent walls, stationary obstacles and drawer interiors.
+  and excludes drawer interiors. The 3 mm minimum applies throughout travel.
+  It does not resize existing fronts. A 2 mm reveal may block export.
+  The check moves a box around each detected handle fixing or pair of fixings.
+  Set `handle_projection` (35 mm) and `handle_width` (30 mm, added to the span
+  between screws) to suit your hardware. Model walls as solid bodies. Contacts
+  with fixed bodies or handle boxes block export. Check the actual hardware
+  shape and any gaps between samples separately.
   Side gaps are measured against the cabinet sides. The standard side slide also
   checks the configured slide thickness and mounting hole heights and spacing.
-  Panel checks cover face holes on Woodwork boards in the cutting layouts. Edge holes
-  are counted separately. Review them, grooves, non-rectangular edges and recesses
+  Panel checks cover face holes on Woodwork boards in the cutting layouts. For edge holes,
+  review the matching panel and diameters under `fabrication.edge_checks`.
+  Verify drilling depths, grooves, non-rectangular edges and recesses
   before machining. A clear check is not a guarantee of tool clearance.
 - warns of doors that hit another cabinet's front (`clashes`, and a `Clash` line in the CSV):
   a door hinged on its cabinet's side swings past 90 degrees (every hinge opening does) in

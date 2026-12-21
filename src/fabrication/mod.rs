@@ -1,9 +1,11 @@
 //! Test front envelopes in world mm without driving or changing the design.
+pub(crate) mod edges;
+mod envelopes;
 use crate::Run;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 type P = [f64; 2];
-const PLAY: f64 = 1.;
+const PLAY: f64 = 3.;
 const EPS: f64 = 0.01;
 fn xy(v: &Value) -> Option<P> {
     Some([v[0].as_f64()?, v[1].as_f64()?])
@@ -172,6 +174,12 @@ struct Audit {
     drills: usize,
     edge: usize,
     panels: usize,
+    handles: Vec<Value>,
+    obstacles: usize,
+    edge_checks: Vec<Value>,
+    fixings: BTreeMap<String, usize>,
+    projection: f64,
+    width: f64,
 }
 impl Audit {
     fn movements(
@@ -195,6 +203,7 @@ impl Audit {
             .filter(|j| j["suppressed"] != true)
             .collect();
         let mut fronts = Vec::new();
+        let mut handles = Vec::new();
         for j in &all {
             let Some(label) = j["name"].as_str() else {
                 continue;
@@ -239,7 +248,7 @@ impl Audit {
                 self.unchecked.push(name);
                 continue;
             };
-            cache.insert(name.clone(), faces);
+
             let mut parent = None;
             if fold {
                 let owner = all
@@ -261,13 +270,33 @@ impl Audit {
             }
             let step = if slide { 20. } else { 5. };
             let n = ((t.limits[1] - t.limits[0]) / step).ceil().clamp(1., 128.) as usize;
-            let poses = (0..=n)
-                .map(|k| {
-                    let f = k as f64 / n as f64;
-                    let r = t.pose(rect, f);
-                    parent.map_or(r, |(_, p)| p.pose(r, f))
-                })
-                .collect();
+            let sample = |rect| {
+                (0..=n)
+                    .map(|k| {
+                        let f = k as f64 / n as f64;
+                        let r = t.pose(rect, f);
+                        parent.map_or(r, |(_, p)| p.pose(r, f))
+                    })
+                    .collect()
+            };
+            let poses = sample(rect);
+            if let Some(&count) = self.fixings.get(&name) {
+                if let Some((grip, z)) =
+                    envelopes::handle(&faces, rect, count, self.projection, self.width)
+                {
+                    self.handles.push(json!({"front":name,"screws":count,"projection_mm":self.projection,"width_mm":self.width}));
+                    handles.push(Front {
+                        name: format!("{name} / poignée"),
+                        z,
+                        travel: t,
+                        poses: sample(grip),
+                        parent: Some(name.clone()),
+                    });
+                } else {
+                    self.unchecked.push(format!("{name} / poignée"));
+                }
+            }
+            cache.insert(name.clone(), faces);
             self.motions
                 .push(json!({"part":name,"unit":unit(t),"limits":t.limits,"samples":n+1}));
             fronts.push(Front {
@@ -278,6 +307,7 @@ impl Audit {
                 parent: parent.map(|p| p.0.into()),
             });
         }
+        self.surroundings(&fronts, &handles, &bodies, run, left)?;
         for (i, a) in fronts.iter().enumerate() {
             for b in &fronts[..i] {
                 if let Some(issue) = compare(a, b) {
@@ -426,7 +456,8 @@ impl Audit {
     }
     fn report(self) -> Value {
         json!({"motions":self.motions,"slides":self.slides,"min_front_gap_mm":PLAY,"holes":self.drills,
-        "drilled_panels":self.panels,"edge_holes_out_of_scope":self.edge,"unchecked":self.unchecked,"issues":self.problems})
+        "drilled_panels":self.panels,"edge_holes":self.edge,"edge_checks":self.edge_checks,
+        "handles":self.handles,"fixed_bodies":self.obstacles,"unchecked":self.unchecked,"issues":self.problems})
     }
 }
 fn bore(h: &Value, t: f64) -> [f64; 4] {
@@ -446,8 +477,35 @@ pub fn inspect(
     run: Run,
     mut left: usize,
     dxf: bool,
+    params: &Value,
 ) -> Result<(), String> {
-    let mut audit = Audit::default();
+    let setting = |key: &str, default: f64| -> Result<f64, String> {
+        let x = params.get(key).map_or(Some(default), Value::as_f64);
+        x.filter(|x| (1.0..=250.0).contains(x))
+            .ok_or_else(|| format!("{key} : choisir une dimension de 1 à 250 mm"))
+    };
+    let mut audit = Audit {
+        projection: setting("handle_projection", 35.)?,
+        width: setting("handle_width", 30.)?,
+        ..Audit::default()
+    };
+    for feature in design["timeline"].as_array().into_iter().flatten() {
+        if let Some((name, index)) = feature["name"]
+            .as_str()
+            .and_then(|n| n.rsplit_once(" handle "))
+        {
+            if index == "1" || index == "2" {
+                *audit.fixings.entry(name.into()).or_default() += 1;
+            }
+        }
+    }
+    let mut cuts = edges::Cuts::default();
+    let boxes: BTreeMap<_, _> = ours["bodies"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|b| Some((b["name"].as_str()?, &b["bbox"])))
+        .collect();
     let joints = run("joint.list", json!({}))?;
     let mut cache = BTreeMap::new();
     audit.movements(ours, &joints, run, &mut left, &mut cache)?;
@@ -499,7 +557,11 @@ pub fn inspect(
                     .collect();
                 bores.insert(name.clone(), centers);
             }
-            let (holes, edge) = crate::dxf::holes(&faces, part);
+            let mut axes = Vec::new();
+            let (holes, edge) = crate::dxf::drillings(&faces, part, &mut axes);
+            if let Some(b) = boxes.get(name.as_str()) {
+                cuts.add(&name, b, axes);
+            }
             if holes.is_empty() && edge == 0 {
                 audit.unchecked.push(name);
             }
@@ -516,6 +578,10 @@ pub fn inspect(
             list["dxf_holes_skipped"] = json!(skipped);
         }
     }
+    audit.edge_checks = cuts.check(&mut audit.problems);
+    if audit.edge_checks.len() != audit.edge {
+        audit.unchecked.push("perçages de chant".into());
+    }
     audit.rail_patterns(design, &bores);
     audit.unchecked.extend(skipped);
     list["fabrication"] = audit.report();
@@ -530,7 +596,10 @@ pub fn enforce(report: &Value) -> Result<(), String> {
     if let Some(issue) = issues.first() {
         let reason = match issue["kind"].as_str() {
             Some("collision") => "collision à l’ouverture",
-            Some("clearance") => "jeu entre façades inférieur à 1 mm",
+            Some("clearance") => "jeu entre façades inférieur à 3 mm",
+            Some("handle") => "collision de poignée",
+            Some("obstacle") => "obstacle fixe sur la trajectoire",
+            Some("edge") => "perçage de chant incompatible",
             Some("slide") => "jeu latéral de coulisse incompatible",
             _ => "perçages incompatibles",
         };

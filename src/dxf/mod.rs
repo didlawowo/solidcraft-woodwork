@@ -47,7 +47,16 @@ pub fn layer(diameter: f64, depth: Option<f64>, back: bool) -> String {
 /// down it (the face areas are of the tessellation, a few percent short).
 // ponytail: positions are from the board's middle, so at Cut sizes a hole is off by up to
 // half the banding (1 mm) toward a banded edge. Grooves and pockets are not drawn.
-pub fn holes(faces: &Value, part: &Value) -> (Vec<Value>, usize) {
+#[cfg(test)]
+fn holes(faces: &Value, part: &Value) -> (Vec<Value>, usize) {
+    drillings(faces, part, &mut Vec::new())
+}
+
+pub(crate) fn drillings(
+    faces: &Value,
+    part: &Value,
+    axes: &mut Vec<crate::fabrication::edges::Axis>,
+) -> (Vec<Value>, usize) {
     let all = faces["faces"].as_array().map_or(&[][..], |f| f);
     let flat: Vec<(V, V, f64)> = (all.iter())
         .filter_map(|f| {
@@ -114,7 +123,24 @@ pub fn holes(faces: &Value, part: &Value) -> (Vec<Value>, usize) {
         if !seen.insert(key) {
             continue;
         }
-        if dot(axis, t).abs() < 0.999 {
+        let alignment = dot(axis, t).abs();
+        // Straight edge bores must stay inside the panel thickness. A pocket
+        // screw enters at an angle and intentionally breaks the broad face.
+        let margin = if alignment < 0.001 {
+            let at = dot(origin, t);
+            (at - st.0).min(st.1 - at) - r
+        } else {
+            0.
+        };
+        axes.push(crate::fabrication::edges::Axis {
+            origin,
+            direction: axis,
+            centre: centroid,
+            diameter: 2. * r,
+            edge: alignment < 0.999,
+            margin,
+        });
+        if alignment < 0.999 {
             into_edge += 1;
             continue;
         }

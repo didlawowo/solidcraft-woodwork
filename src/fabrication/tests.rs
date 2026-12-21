@@ -25,8 +25,8 @@ fn front(name: &str, x: f64) -> Front {
 #[test]
 fn separate_contact_clearance_and_independent_motion() {
     let a = front("a", 0.);
-    assert!(compare(&a, &front("b", 21.)).is_none());
-    assert_eq!(compare(&a, &front("b", 20.5)).unwrap()["kind"], "clearance");
+    assert!(compare(&a, &front("b", 23.)).is_none());
+    assert_eq!(compare(&a, &front("b", 22.9)).unwrap()["kind"], "clearance");
     let mut b = front("b", 0.);
     for r in &mut b.poses {
         r.center[1] -= 100.;
@@ -34,7 +34,7 @@ fn separate_contact_clearance_and_independent_motion() {
     let hit = compare(&a, &b).unwrap();
     assert_eq!(hit["kind"], "collision");
     assert_eq!(hit["at"], json!([100., 0.]));
-    b.z = [202., 400.];
+    b.z = [203., 400.];
     assert!(compare(&a, &b).is_none());
 }
 

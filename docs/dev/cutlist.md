@@ -86,7 +86,7 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   hinge's travel. The two leaves of that hinge are not checked against one another.
   `axis_gap_mm` is the minimum over pose pairs of the largest separating-axis gap
   on the two rectangles and Z. It is a conservative clearance estimate, not the
-  volume of interference. Thresholds are 1 mm between fronts and 0.1 mm for
+  volume of interference. Thresholds are 3 mm between fronts and 0.1 mm for
   slide mounting, with 0.01 mm numerical tolerance on front and side gaps.
 - `fabrication.slides` gives the two side gaps in world axis order. The
   side-mounted slide check uses the design's HW parameters. It matches two
@@ -94,7 +94,13 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   not check longitudinal offsets or identify a specific hardware catalogue item.
   The panel check reuses the DXF face coordinates (also on previews) to check
   rectangular containment, depth and intersecting bores, allowing coaxial
-  counterbores. The output counts holes into an edge without validating them.
+  counterbores. For edge holes, match world axes at a shared box boundary
+  within 0.1 mm. Allow equal diameters and the 5/7, 8/5 and 9.5/3.5 mm
+  pairs. This does not verify thread engagement or edge drilling depth.
+  Fixed solids use world boxes, refined for panels up to 100 mm high when
+  a top outline is available within the query budget. Cutouts and complex
+  shapes may produce false positives. Handle boxes follow the fixing axes
+  with the same transforms as their fronts.
   The diagnostic includes `issues` and `unchecked`, either blocks writing.
   Reproduce with `python build.py kitchen_motion`. The test replays the reported
   poses in memory with `joint.drive` and `inspect.interference` on the sample.

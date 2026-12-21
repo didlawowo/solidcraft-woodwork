@@ -205,7 +205,7 @@ def test_saved_as_dxf(approval):
     with own_profile(folder) as install:
         grant = {"name": "cutlists", "path": str(folder), "read": False, "write": True}
         install["params"]["approve"]["folders"].append(grant)
-        cabinet = plugin(approval, "cabinet", {"shelves": 2, "shelf_pins": True, "doors": 2, "handles": "knob"})
+        cabinet = plugin(approval, "cabinet", {"shelves": 2, "shelf_pins": True, "doors": 2, "handles": "knob", "reveal": 4})
         moved = [{"command": "occurrence.ground", "params": {"occurrence": "Cabinet:1", "grounded": False}},
                  {"command": "occurrence.move", "params": {"occurrence": "Cabinet:1", "translate": [1000, 500, 300]}}]
         # a 10 mm trim, so the 18 mm boards take two sheets and the second DXF is numbered
@@ -391,3 +391,10 @@ def test_a_design_with_a_hundred_bodies_of_your_own_is_listed(approval):
                "corner": [2000 + 20 * n, 0, 0], "name": name, "body_name": name}} for n, name in enumerate(names)]
     listed = cli([plugin(approval, "cabinet", {}), *blocks, plugin(approval, "cutlist")])[-1]["result"]
     assert listed["boards"] > 0 and sorted(listed["left_out"]) == sorted(names), listed["left_out"]
+
+
+def test_front_gap_during_opening_blocks_export(approval):
+    # A nominal 3 mm reveal leaves only 2.10 mm as both leaves turn 5 degrees.
+    cabinet = plugin(approval, "cabinet", {"doors": 2, "reveal": 3, "handles": "knob"})
+    why = refused([cabinet, plugin(approval, "cutlist", {"file": "blocked", "format": "csv"})])
+    assert "jeu entre façades inférieur à 3 mm" in why, why
