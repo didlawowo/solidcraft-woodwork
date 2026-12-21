@@ -878,6 +878,58 @@ pub fn clashes(measure: &Value, design: &Value) -> Vec<String> {
     found
 }
 
+/// Refuse the entire file set before the first write. The diagnostic reply keeps
+/// both directions of a clash, but the operator needs each pair only once.
+pub fn check_export(list: &Value, dxf: bool) -> Result<(), String> {
+    let items = |key: &str| list[key].as_array().into_iter().flatten();
+    let mut pairs = BTreeSet::new();
+    let mut problems = Vec::new();
+    for clash in items("clashes") {
+        let text = clash.as_str().unwrap_or("collision non identifiée");
+        if let Some((a, b)) = text
+            .strip_suffix(" (open)")
+            .and_then(|s| s.split_once(" (open) meets "))
+        {
+            if pairs.insert((a.min(b), a.max(b))) {
+                problems.push(format!("collision à l’ouverture entre « {a} » et « {b} » (changer le côté des charnières ou ajouter un fileur)"));
+            }
+        } else {
+            problems.push(format!("collision : {text}"));
+        }
+    }
+    for p in items("oversize") {
+        let name = p["part"].as_str().unwrap_or("?");
+        problems.push(format!(
+            "« {name} » ne tient pas sur le panneau (vérifier le format, la marge et le fil)"
+        ));
+    }
+    for rule in items("off_rules").filter(|r| r["reason"] == "thickness") {
+        let names = rule["parts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", ");
+        problems.push(format!("épaisseur hors règles pour {names} (vérifier le matériau et les épaisseurs autorisées)"));
+    }
+    if dxf {
+        for p in items("dxf_holes_skipped") {
+            let name = p.as_str().unwrap_or("?");
+            problems.push(format!(
+                "perçages DXF omis pour « {name} » (réduire le lot)"
+            ));
+        }
+    }
+    if problems.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "Export bloqué : {}. Aucun fichier écrit.",
+        problems.join(" ; ")
+    ))
+}
+
 /// The sides grooved for wooden drawer runners (`<Side> runner <n>`), as `notched`.
 pub fn grooved(design: &Value) -> Vec<String> {
     let features = design["timeline"].as_array().into_iter().flatten();

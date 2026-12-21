@@ -391,3 +391,21 @@ def test_a_design_with_a_hundred_bodies_of_your_own_is_listed(approval):
                "corner": [2000 + 20 * n, 0, 0], "name": name, "body_name": name}} for n, name in enumerate(names)]
     listed = cli([plugin(approval, "cabinet", {}), *blocks, plugin(approval, "cutlist")])[-1]["result"]
     assert listed["boards"] > 0 and sorted(listed["left_out"]) == sorted(names), listed["left_out"]
+
+
+def test_reference_kitchen_clash_blocks_every_export(approval):
+    folder = ROOT / "dist" / "blocked-kitchen"
+    source = ("--in", str(ROOT / "examples" / "kitchen.sc"))
+    with own_profile(folder) as install:
+        install["params"]["approve"]["folders"].append(
+            {"name": "cutlists", "path": str(folder), "read": False, "write": True})
+        preview = cli([install, plugin(approval, "cutlist")], *source)[-1]["result"]
+        a, b = "Wall 1 Door R", "Wall 2 Door"
+        assert set(preview["clashes"]) == {f"{a} (open) meets {b} (open)", f"{b} (open) meets {a} (open)"}
+        assert "Clash," in preview["csv"] and "saved" not in preview
+        old = folder / "Kitchen.csv"
+        old.write_bytes(b"previous job")
+        for fmt in ("csv", "pdf", "labels", "dxf"):
+            why = refused([plugin(approval, "cutlist", {"file": "Kitchen", "format": fmt})], *source)
+            assert "Export bloqué" in why and why.count(a) == why.count(b) == 1, (fmt, why)
+            assert list(folder.iterdir()) == [old] and old.read_bytes() == b"previous job", fmt

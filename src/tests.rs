@@ -2909,3 +2909,46 @@ fn the_boards_boxes_go_into_the_pdf_and_never_into_the_reply() {
     assert!(has(&written.borrow()[0], b"Vue d'ensemble"));
     assert!(!has(&written.borrow()[1], b"Vue d'ensemble"));
 }
+
+#[test]
+fn fabrication_checks_precede_every_file_write() {
+    let list = json!({"clashes":["Wall 1 Door R (open) meets Wall 2 Door (open)",
+        "Wall 2 Door (open) meets Wall 1 Door R (open)"],"layouts":[{},{}],"csv":"diagnostic"});
+    let mut never = |_: &str, _: &str, _: &[u8]| panic!("unexpected write");
+    for format in ["pdf", "csv", "labels", "dxf"] {
+        let params = json!({"file":"Kitchen","format":format,"reply":"short"});
+        let error = save("cutlist", &params, &mut list.clone(), &mut never).unwrap_err();
+        for door in ["Wall 1 Door R", "Wall 2 Door"] {
+            assert_eq!(error.matches(door).count(), 1, "{error}");
+        }
+        assert!(error.contains("fileur"));
+    }
+    let mut preview = list.clone();
+    save("cutlist", &json!({}), &mut preview, &mut never).unwrap();
+    assert_eq!(preview, list);
+    let params = json!({"file":"Kitchen","format":"dxf"});
+    for (mut bad, name) in [
+        (json!({"oversize":[{"part":"Side"}]}), "Side"),
+        (
+            json!({"off_rules":[{"reason":"thickness","parts":["Shelf"]}]}),
+            "Shelf",
+        ),
+        (json!({"dxf_holes_skipped":["Divider"]}), "Divider"),
+    ] {
+        bad["layouts"] = json!([{}, {}]);
+        let error = save("cutlist", &params, &mut bad, &mut never).unwrap_err();
+        assert!(error.contains(name), "{error}");
+    }
+    let mut warnings = json!({"csv":"ok","off_rules":[{"reason":"few"},{"reason":"thicknesses"}]});
+    save(
+        "cutlist",
+        &json!({"file":"Kitchen","format":"csv"}),
+        &mut warnings,
+        &mut |_, _, data| {
+            assert_eq!(data, b"ok");
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(warnings["saved"], "Kitchen.csv");
+}

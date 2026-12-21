@@ -1500,6 +1500,7 @@ pub fn save(entry: &str, params: &Value, result: &mut Value, write: Write) -> Re
     // the boards' boxes for a PDF's views (`pdf::views`), never part of the reply
     let views = (result.as_object_mut()).and_then(|list| list.remove("_views"));
     if let Some(name) = cutlist::file_name(entry, params)? {
+        cutlist::check_export(result, params["format"] == "dxf")?;
         if params["format"] == "dxf" {
             let layouts = result["layouts"].as_array().cloned().unwrap_or_default();
             let names = dxf::files(&name[..name.len() - 4], &layouts);
@@ -3197,9 +3198,11 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                 }
             }
             if params["format"] == "dxf" && cutlist::file_name(entry, params)?.is_some() {
+                // Refuse known problems before spending the command budget on hole extraction.
+                cutlist::check_export(&list, true)?;
                 // The holes of each drilled board, for the DXF files: one command a board.
                 // ponytail: past the 256-command limit (less what this run used) the rest of
-                // the boards get outlines only, named in `dxf_holes_skipped`.
+                // the boards are named in `dxf_holes_skipped` and block the whole export.
                 let mut left = 256usize.saturating_sub(4 + local.len());
                 // ponytail: the user's own boards are not among `ours`, so their DXF has an
                 // outline with no holes.

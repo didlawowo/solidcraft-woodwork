@@ -111,13 +111,13 @@ def handle_heights(faces):
     return sorted(round(f["centroid"][2], 3) for f in holes)
 
 
-def refused(script):
+def refused(script, *extra):
     """The error of a script whose last step fails, from solidcraft-cli's JSON report."""
     from build import CLI
     with tempfile.TemporaryDirectory(dir=ROOT / "dist") as folder:
         path, out = Path(folder) / "script.json", Path(folder) / "results.json"
         path.write_text(json.dumps(flat(script)), encoding="utf-8")
-        done = subprocess.run([CLI, "run", str(path), "--results", "--quiet", "--json-out", str(out)],
+        done = subprocess.run([CLI, "run", str(path), "--results", "--quiet", "--json-out", str(out), *extra],
                               cwd=ROOT, env=env(), capture_output=True)
         assert done.returncode != 0, "the script was not refused"
         return json.loads(out.read_text(encoding="utf-8"))["error"]["error"]

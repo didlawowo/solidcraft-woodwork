@@ -168,14 +168,19 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   in sight, its ends there or on no board), but not where another number stands, and
   `bubbles_clear_of` keeps the numbers off the sizes written (on `packed_pages`, all the page's
   numbers at once).
+- `save` calls `cutlist::check_export` before rendering or writing any file. It checks
+  `clashes` (one message per pair), `oversize`, explicit `off_rules` violations
+  (`thickness`, excluding the `few` and `thicknesses` heuristics), and skipped DXF boards.
+  DXF checks known blockers before probing holes and checks again before the first sheet.
+  A preview retains the original diagnostics. File system failures during writing are separate.
 - DXF (`dxf::holes`): `model.faces` answers in world coordinates, also for a moved cabinet, a
   door in its sub-component and an open door, so a board's own axes are taken from its flat
   faces (the biggest is the thickness), not from the bounding box. Face areas are of the
   tessellation (a 5 mm hole's is 10 % short), so a hole's depth comes from its round face's
   centroid, half way down. Only holes along the thickness are drawn; holes into an edge are
   counted (`dxf_edge_holes`), grooves are not drawn. One `model.faces` per board with a round
-  face (`face_types.cylinder` in `inspect.measure`), so past the command limit the rest get
-  outlines only (`dxf_holes_skipped`). Holes are placed from the part's middle, so at Cut
+  face (`face_types.cylinder` in `inspect.measure`), so past the command limit the remaining
+  boards go into `dxf_holes_skipped` and block DXF output. Holes are placed from the part's middle, so at Cut
   sizes they are up to half the banding off, and the part's length is told from its width by
   size, so a nearly square part's holes can be turned a quarter. Layer names write a decimal
   point as `P` (R12 takes no `.`).

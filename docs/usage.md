@@ -1553,6 +1553,15 @@ In Woodwork settings, for the whole design: **Edge banding**, the tape's thickne
 (shown when there is banding): finished, as in the model, or cut, the size to saw: the finished
 size less the tape on each banded edge. The list says which it shows.
 
+**Before saving**, Woodwork refuses every file format if two fronts are predicted to
+collide when opened together, a part will not fit the usable sheet, or a thickness is
+outside the workshop's explicit list for that material. Change the hinge side, add a
+filler, change the sheet or correct the material as appropriate. Uncommon thicknesses
+alone are advisory. A refused check writes no file and leaves existing files untouched.
+Leave **Save as** empty to inspect the full list and its warnings, including both
+directions of a clash. Scripts can still read the diagnostic CSV in that reply.
+This checks the cases described above, not every possible movement or machining operation.
+
 Fill in **Save as** with a name to also get the list as a file, in the **Format** chosen
 (it shows once there is a name, and **Cutting diagrams** with PDF):
 PDF, a printable A4 list with a tick box per board and per piece of hardware, one table per
@@ -1796,7 +1805,7 @@ be drawn on a sheet and is only counted, in the reply's `dxf_edge_holes`; groove
 panel's) are not drawn; at Cut sizes a hole is placed from the part's middle, so up to half the
 banding (1 mm) off toward a banded edge; a square or nearly square part may get its holes
 turned a quarter against its grain, as its length is told from its width by size. A design with more drilled boards than a run's 256
-commands allow gets outlines only for the rest, named in `dxf_holes_skipped`. A sketch's
+commands allow blocks the whole DXF export. Split the job into smaller lots. A sketch's
 **Insert DXF** reads the files back.
 
 For scripts the reply has, beside the rows (a notched side's row also has `note`): `sheets` per material and thickness (`area_m2`,
