@@ -804,13 +804,16 @@ struct Drawn {
     centres: Vec<(f64, f64, usize, usize)>,
     /// the numbers of the boards wholly hidden by others in this view
     hidden: Vec<usize>,
-    /// the boards (places in the boards drawn) whose anchor is on a face at least `WIDE` across
-    /// both ways on the page: room for their sizes under their number
-    wide: Vec<usize>,
+    /// the boards (places in the boards drawn) with room for their sizes under their anchor: the
+    /// board and the half width (points) of that room, on its face and clear of later boards
+    wide: Vec<(usize, f64)>,
 }
 
-/// How wide (points, both ways) a board's face is drawn for its sizes to go under its number.
-const WIDE: f64 = 40.0;
+/// The half widths (points) tried for a board's sizes under its anchor, and that room's top
+/// and bottom below the anchor.
+const SIZES_ROOM: [f64; 3] = [18.0, 24.0, 30.0];
+const SIZES_TOP: f64 = 12.0;
+const SIZES_FOOT: f64 = 20.0;
 
 type Quad = [(f64, f64); 4];
 
@@ -932,12 +935,24 @@ fn draw(boards: &[Board], cam: &Camera, frame: Frame, scale: f64, tinted: bool) 
             let free = free.filter(|&p| !later.iter().flatten().any(|o| inside(o, p)));
             free.map(|p| (p, q)).next()
         });
-        let across = |q: &Quad, k: usize| (q[k].0 - q[0].0).hypot(q[k].1 - q[0].1);
+        // the widest room under the anchor on no other board: its middle on the anchor's face
+        // in sight, its ends there too or on the page's ground
+        let others = |p: (f64, f64)| {
+            (faces.iter().enumerate()).any(|(j, f)| j != k && f.iter().any(|o| inside(o, p)))
+        };
+        let on_face = |q: &Quad, p| inside(q, p) && !later.iter().flatten().any(|o| inside(o, p));
+        let clear = |q: &Quad, x: f64, y: f64, half: f64| {
+            let (top, foot) = (y - SIZES_TOP, y - SIZES_FOOT);
+            let ends = [x - half, x + half].map(|px| [(px, top), (px, foot)]);
+            [(x, top), (x, foot)].iter().all(|&p| on_face(q, p))
+                && (ends.iter().flatten()).all(|&p| on_face(q, p) || !others(p))
+        };
         match seen {
             Some(((x, y), q)) => {
                 drawn.centres.push((x, y, num, i));
-                if across(q, 1) >= WIDE && across(q, 3) >= WIDE {
-                    drawn.wide.push(i);
+                let room = SIZES_ROOM.iter().rev().find(|&&h| clear(q, x, y, h));
+                if let Some(&half) = room {
+                    drawn.wide.push((i, half));
                 }
             }
             None => drawn.hidden.push(num),
@@ -1162,7 +1177,15 @@ const DETAIL_EXPLODE: f64 = 1.8;
 /// The numbers' bubbles at `anchors` (x, y, number): each on its anchor, else, to keep clear of
 /// those already set, moved aside on a short leader.
 fn bubbles(ops: &mut Vec<u8>, anchors: &[(f64, f64, String)]) {
-    let mut placed: Vec<(f64, f64, f64)> = Vec::new();
+    bubbles_clear_of(ops, anchors, Vec::new());
+}
+
+/// `bubbles`, clear also of the discs `placed` (x, y, radius) already on the page.
+fn bubbles_clear_of(
+    ops: &mut Vec<u8>,
+    anchors: &[(f64, f64, String)],
+    mut placed: Vec<(f64, f64, f64)>,
+) {
     for (x, y, text) in anchors {
         let (x, y) = (*x, *y);
         let r = (width(text, 7.5) / 2.0 + 3.0).max(6.0);
@@ -1539,40 +1562,51 @@ fn one_each(
     best.iter().map(|c| (c.0, c.1, c.2.to_string())).collect()
 }
 
-/// Under each number of `anchors` (from `one_each`) on a board of `drawn.wide`, its row's length
-/// × width in the list (`parts`, rows numbered from 1), so that a big board's size reads on the
-/// drawing.
-// ponytail: written under the number's own point; a bubble that another moved onto it covers it
-fn sizes(ops: &mut Vec<u8>, drawn: &Drawn, anchors: &[(f64, f64, String)], parts: &[Value]) {
-    for (x, y, _) in anchors {
-        let Some(c) = (drawn.centres.iter()).find(|c| c.0 == *x && c.1 == *y) else {
+/// Under each number of `anchors` (from `one_each`) with room on its board (`drawn.wide`), its
+/// row's length × width in the list (`parts`, rows numbered from 1), so that a big board's size
+/// reads on the drawing; where the sizes went, as discs for `bubbles` to keep clear of. None
+/// where another number stands.
+fn sizes(
+    ops: &mut Vec<u8>,
+    drawn: &Drawn,
+    anchors: &[(f64, f64, String)],
+    parts: &[Value],
+) -> Vec<(f64, f64, f64)> {
+    let mut taken = Vec::new();
+    for (k, (x, y, _)) in anchors.iter().enumerate() {
+        let (x, y) = (*x, *y);
+        let Some(c) = (drawn.centres.iter()).find(|c| c.0 == x && c.1 == y) else {
             continue;
         };
-        let row = (c.2.checked_sub(1).and_then(|k| parts.get(k))).unwrap_or(&Value::Null);
-        if !drawn.wide.contains(&c.3) || row["length"].is_null() {
+        let room = drawn.wide.iter().find(|w| w.0 == c.3).map(|w| w.1);
+        let row = (c.2.checked_sub(1).and_then(|n| parts.get(n))).unwrap_or(&Value::Null);
+        let (Some(room), false) = (room, row["length"].is_null()) else {
             continue;
-        }
+        };
         let (l, w) = (
             super::fr::num(&row["length"]),
             super::fr::num(&row["width"]),
         );
         let text = format!("{l} × {w}");
-        // no sizes where another number stands on them
-        let (half, at) = (width(&text, 7.0) / 2.0 + 9.0, y - 12.5);
-        let near = |o: &(f64, f64, String)| (o.0 - x).abs() < half && (o.1 - at).abs() < 12.0;
-        if anchors.iter().any(|o| o.0 != *x && near(o)) {
+        let half = width(&text, 7.0) * 0.53;
+        let mid = y - (SIZES_TOP + SIZES_FOOT) / 2.0;
+        let near =
+            |o: &(f64, f64, String)| (o.0 - x).abs() < half + 9.0 && (o.1 - mid).abs() < 13.0;
+        let crowded = (anchors.iter().enumerate()).any(|(j, o)| j != k && near(o));
+        if half > room || crowded {
             continue;
         }
-        ops.extend(label(
-            x - width(&text, 7.0) * 0.53,
-            y - 15.0,
-            7.0,
-            false,
-            INK,
-            &text,
-            false,
-        ));
+        ops.extend(label(x - half, y - 17.5, 7.0, false, INK, &text, false));
+        // discs along the sizes, under their own number's disc
+        let r = (SIZES_FOOT - SIZES_TOP) / 2.0;
+        let mut at = -half + r;
+        while at < half {
+            taken.push((x + at, mid, r));
+            at += r;
+        }
+        taken.push((x + half - r, mid, r));
     }
+    taken
 }
 
 /// The rows of a nomenclature of the boards `set` (places in `boards`): for each number, the
@@ -1769,8 +1803,8 @@ fn set_pages(
     ops.extend(&drawn.ops);
     hidden_list(&mut ops, &drawn, &[]);
     let anchors = one_each(&drawn, &chosen, |_| true);
-    sizes(&mut ops, &drawn, &anchors, parts);
-    bubbles(&mut ops, &anchors);
+    let taken = sizes(&mut ops, &drawn, &anchors, parts);
+    bubbles_clear_of(&mut ops, &anchors, taken);
     pages.push(ops);
     pages
 }
@@ -2045,8 +2079,7 @@ mod tests {
             }];
             let drawn = draw(&b, &FRONT_LEFT, Frame(0.0, 0.0, 400.0, 400.0), 0.5, true);
             let mut ops = Vec::new();
-            sizes(&mut ops, &drawn, &one_each(&drawn, &b, |_| true), &parts);
-            !ops.is_empty()
+            !sizes(&mut ops, &drawn, &one_each(&drawn, &b, |_| true), &parts).is_empty()
         };
         assert!(written([546.0, 540.0, 10.0]));
         assert!(!written([546.0, 40.0, 10.0]));

@@ -1714,7 +1714,8 @@ its boards, their names, the row's length × width × thickness and material) an
 boards as big as the page lets them, set a little apart so that the assembly still reads as
 built, boards lying face to face (a drawer's front on its box, a tray on its battens) clear of
 each other, its scale written above them (*Échelle 1:14*). A board drawn big enough has its
-length × width written under its number (*546 × 540*), unless another number stands there. A component
+length × width written under its number (*546 × 540*), when that text falls on no other
+board and no other number stands there. A component
 holding all the numbered boards but two or fewer is the furniture itself (a cabinet the plugin
 built): its own components are then the assemblies. Once there are components, only they make
 assemblies, and every other board is in the carcass. Without components, boards named alike
