@@ -1723,14 +1723,18 @@ views then run: *Façades*, the furniture closed and seen square on, each front 
 front, no thicker than 30 mm, wider and taller than 100 mm) with its number where it hangs,
 on every front even when two share a row (a pair of doors);
 *Châssis*, the boards outside the assemblies alone, exploded, a board lying flat on another
-or nearly (a tray over its shelf) slid out to the front so that both show; then a page per assembly, under
-the component's whole name. Each of these pages opens with its nomenclature (N°, how many of
-its boards, their names, the row's length × width × thickness and material) and draws its
-boards as big as the page lets them, set a little apart so that the assembly still reads as
-built, boards lying face to face (a drawer's front on its box, a tray on its battens) clear of
-each other, its scale written above them (*Échelle 1:14*). A board drawn big enough has its
+or nearly (a tray over its shelf) slid out to the front so that both show, on a page of its own; then
+*Ensembles*, the assemblies up to four on a page, two abreast, each under the component's whole
+name (with *3 exemplaires* when the design has three identical copies) and its scale
+(*Échelle 1:14*). Each of these pages opens with its nomenclature (N°, how many of its boards,
+their names, the row's length × width × thickness and material; on *Ensembles* one table for
+all the page's assemblies) and draws the boards as big as the room lets them, set a little
+apart so that each assembly still reads as built, boards lying face to face (a drawer's front
+on its box, a tray on its battens) clear of each other. A board drawn big enough has its
 length × width written under its number (*546 × 540*), when that text falls on no other
-board and no other number stands there. A component
+board and no other number stands there. The *Châssis* page tells on which page
+each assembly is. An assembly whose nomenclature leaves its drawing too little room shares no
+page: it gets pages of its own, under its name. A component
 holding all the numbered boards but two or fewer is the furniture itself (a cabinet the plugin
 built): its own components are then the assemblies. Once there are components, only they make
 assemblies, and every other board is in the carcass. Without components, boards named alike
