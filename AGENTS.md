@@ -120,13 +120,13 @@ Skills live in `.agents/skills/` (`.claude/skills` is a symlink to it; on Window
 This repository is a fork of an outside project: it keeps the upstream layout, build and
 workflows so that upstream fixes merge without conflicts.
 
-- `taskfile-noms` : no Taskfile; `python build.py`, `cargo fmt --check` and `cargo clippy` are the upstream build and checks (see Build and test).
+- `taskfile-noms` : the Taskfile only holds the fork's release tasks; build and checks stay upstream's (python build.py, cargo fmt --check, cargo clippy: see Build and test).
 - `docs-architecture` : `docs/dev/layout.md` describes every source file and `docs/dev/*.md` each area; a `docs/architecture.md` would duplicate them.
 - `racine-fichiers` : `plugin.json` — the manifest SolidCraft reads at the package root.
-- `racine-fichiers` : `solidcraft-workshop.json` — the Workshop listing SolidCraft reads at the repository root.
+- `racine-fichiers` : `solidcraft-workshop.json` — the Workshop listing, kept in step with the manifest by build.py.
 - `racine-fichiers` : `build.py` — the upstream build entry point, called by CI and the docs.
 - `racine-fichiers` : `.coderabbit.yaml` — read at the root by CodeRabbit.
 - `racine-fichiers` : `PLAN.md`, `ROADMAP.md` — upstream planning files: the README links the roadmap, this file cites the plan.
-- `racine-parasite` : `.claude/` — a symlink to the shared skills folder, so Claude Code finds the shared skills (see Skills).
+- `racine-parasite` : `.claude/` — kept from upstream: its skills entry is a one-line pointer to the shared skills folder, committed as a plain file, not a symlink.
 - `pre-commit` : upstream has no pre-commit; formatting, lint and tests run in `python build.py` and the PR checks.
 - `socle-securite` : the fork is not in the shared repository catalogue, so the shared security files are not synced here.
