@@ -1149,6 +1149,92 @@ pub fn sheet_sizes(text: &str) -> Result<Vec<(String, [f64; 2])>, String> {
         })
 }
 
+/// The thicknesses each material is worked in until the settings say otherwise: the shop's rule
+/// of few thicknesses (a carcass in 19 mm spruce 3-ply, drawers in 19 mm melamine on 10 mm
+/// bottoms, fronts in 19 mm, small inner parts in 10 mm MDF).
+pub const DEFAULT_THICKNESSES: &str =
+    "Épicéa 3 plis = 19; Mélaminé blanc = 10, 19; Médium = 10, 19; Medium décor chêne = 19";
+
+/// Woodwork settings' thicknesses by material, a text of `material = 19` or `material = 10, 19`
+/// entries in mm, separated by `;` or new lines, each name as `cost::key` makes it. A board of a
+/// listed material in another thickness is to check (`off_rules`).
+pub fn thicknesses(text: &str) -> Result<Vec<(String, Vec<f64>)>, String> {
+    let entries = text
+        .split([';', '\n'])
+        .map(str::trim)
+        .filter(|e| !e.is_empty());
+    let mut seen = BTreeSet::new();
+    entries
+        .map(|entry| {
+            let wrong = || {
+                format!("thickness `{entry}` (Thicknesses by material, in the cut list settings): write it as material = 19, or material = 10, 19 for several, in mm, one material to an entry, separated by ;")
+            };
+            let (name, list) = entry.split_once('=').ok_or_else(wrong)?;
+            let values: Option<Vec<f64>> = (list.split(',').map(str::trim))
+                .map(|v| v.trim_end_matches("mm").trim().parse::<f64>().ok())
+                .collect();
+            let values = values.ok_or_else(wrong)?;
+            if name.trim().is_empty() || !values.iter().all(|v| (1.0..=200.0).contains(v)) {
+                return Err(format!(
+                    "thickness `{entry}` (Thicknesses by material, in the cut list settings): a material, and thicknesses from 1 to 200 mm"
+                ));
+            }
+            let name = crate::cost::key(name);
+            if !seen.insert(name.clone()) {
+                return Err(format!(
+                    "thickness: `{name}` is given twice (Thicknesses by material, in the cut list settings)"
+                ));
+            }
+            Ok((name, values))
+        })
+        .collect()
+}
+
+/// A board group outside the shop's thicknesses: material, thickness in tenths of a mm, rows,
+/// pieces, reason (`thickness`, `thicknesses` or `few`) and the thicknesses allowed in mm.
+pub type OffRule = (String, i64, Vec<usize>, usize, &'static str, Vec<f64>);
+
+/// The sheet boards to check against the shop's rule of few thicknesses: `boards` holds each
+/// board laid out on a sheet as (material, thickness in tenths of a mm, row). A material named in
+/// `allowed` (`thicknesses`) is to check in a thickness it does not list; any other, by the
+/// generic rule: worked in more than two thicknesses, or in a thickness of the design that one or
+/// two boards alone have. One entry per material and thickness: (material, thickness, rows,
+/// pieces, reason, the thicknesses allowed).
+pub fn off_rules(
+    boards: &[(String, i64, usize)],
+    allowed: &[(String, Vec<f64>)],
+) -> Vec<OffRule> {
+    let mut groups: BTreeMap<(String, i64), (Vec<usize>, usize)> = BTreeMap::new();
+    for (material, t, row) in boards {
+        let group = groups.entry((material.clone(), *t)).or_default();
+        if !group.0.contains(row) {
+            group.0.push(*row);
+        }
+        group.1 += 1;
+    }
+    let at = |t: i64| boards.iter().filter(|b| b.1 == t).count();
+    let thick: BTreeSet<i64> = boards.iter().map(|b| b.1).collect();
+    let of = |m: &str| groups.keys().filter(|(g, _)| g == m).count();
+    let mut off = Vec::new();
+    for ((material, t), (rows, pieces)) in &groups {
+        let listed = allowed
+            .iter()
+            .find(|(n, _)| *n == crate::cost::key(material));
+        let reason = match listed {
+            Some((_, list)) if !list.iter().any(|v| (v * 10.0 - *t as f64).abs() < 0.5) => {
+                "thickness"
+            }
+            Some(_) => continue,
+            None if of(material) > 2 => "thicknesses",
+            None if thick.len() > 1 && at(*t) <= 2 => "few",
+            None => continue,
+        };
+        let list = listed.map(|(_, l)| l.clone()).unwrap_or_default();
+        off.push((material.clone(), *t, rows.clone(), *pieces, reason, list));
+    }
+    off
+}
+
 /// SolidCraft's default body name, `Body1`, `Body 7` or `Body1 (2)`: the board was never named.
 pub fn default_name(name: &str) -> bool {
     let digits = |d: &str| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit());
@@ -1418,6 +1504,7 @@ pub fn cutlist(
     let mut rough: BTreeMap<(String, i64, i64), f64> = BTreeMap::new(); // their metres, per rough section
     let mut metres: BTreeMap<(String, i64, i64), f64> = BTreeMap::new(); // timber per material and section, in tenths of a mm
     let mut stock_pieces: BTreeMap<(String, i64), Vec<f64>> = BTreeMap::new(); // worktop lengths, mm
+    let mut sheet_boards: Vec<(String, i64, usize)> = Vec::new(); // laid out: to check (`off_rules`)
     let stock_depth = params["_stock_depth"].as_f64().unwrap_or(610.0);
     // a bar's section: thin and narrow, and long for its width
     let bar_sized = |t: i64, l: i64, w: i64| {
@@ -1514,6 +1601,7 @@ pub fn cutlist(
                 width: mm(cw),
                 grain,
             };
+            sheet_boards.push((material.clone(), *t, row + 1));
             let laid = pieces.entry((material.clone(), *t)).or_default();
             laid.push((part, name.clone(), row));
         }
@@ -1741,6 +1829,20 @@ Worktop stock,Thickness (mm),Length (mm),Count
         .filter(|(_, used)| !**used)
         .map(|(e, _)| e)
         .collect();
+    // Boards outside the shop's thicknesses (Woodwork settings' `thicknesses`; left empty, the
+    // generic rule)
+    let allowed = thicknesses(params["thicknesses"].as_str().unwrap_or_default())?;
+    let off_rules: Vec<Value> = (off_rules(&sheet_boards, &allowed).into_iter())
+        .map(|(material, t, rows, pieces, reason, list)| {
+            let names: Vec<&str> = (rows.iter())
+                .filter_map(|r| parts.get(r - 1))
+                .flat_map(|p| p["parts"].as_array().into_iter().flatten())
+                .filter_map(Value::as_str)
+                .collect();
+            json!({"material": material, "thickness": shown(t), "rows": rows, "pieces": pieces,
+                   "parts": names, "reason": reason, "allowed_mm": list})
+        })
+        .collect();
     let mut list = json!({
         "units": units,
         "worktop_stock": worktop_stock,
@@ -1765,6 +1867,7 @@ Worktop stock,Thickness (mm),Length (mm),Count
         "unused_manual": unused_manual,
         "unnamed": unnamed,
         "unused_sheet_sizes": unused,
+        "off_rules": off_rules,
         "worktops": worktops,
         "banding": banding,
         "parts": parts,
@@ -1842,6 +1945,19 @@ Worktop stock,Thickness (mm),Length (mm),Count
         said.push(format!(
             "sheet sizes for no material of the boards: {}",
             crate::some_names(&unused, 80)
+        ));
+    }
+    if !off_rules.is_empty() {
+        let off: Vec<String> = (off_rules.iter())
+            .map(|o| {
+                let t = o["thickness"].to_string().trim_matches('"').to_string();
+                format!("{} {t}", o["material"].as_str().unwrap_or_default())
+            })
+            .collect();
+        let off: Vec<&str> = off.iter().map(String::as_str).collect();
+        said.push(format!(
+            "boards outside the shop's thicknesses, to check (off_rules): {}",
+            crate::some_names(&off, 120)
         ));
     }
     if !unnamed.is_empty() {
