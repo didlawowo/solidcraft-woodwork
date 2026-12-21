@@ -244,9 +244,12 @@ const TOUCH: f64 = 3.0;
 /// Seen from above, a board standing before another hides a gap narrower than this share of
 /// their height: boards side by side are set this much further apart.
 const HIDE: f64 = 0.6;
+/// How near (mm) a board lies over another to be stacked on it, and slid out to the front
+/// until wholly before it: boards further apart already show both.
+const STACK: f64 = 50.0;
 
 /// `boards` set apart for an assembly's page (`APART`, `APART_GAP`), the drawers pulled out.
-fn apart(boards: &[Board]) -> Vec<Board> {
+fn apart(boards: &[Board], share: f64) -> Vec<Board> {
     let (lo, hi) = extent(boards);
     let mid = [0, 1, 2].map(|i| (lo[i] + hi[i]) / 2.0);
     let size = (0..3).map(|i| hi[i] - lo[i]).fold(0.0, f64::max);
@@ -275,7 +278,7 @@ fn apart(boards: &[Board]) -> Vec<Board> {
                         true => push[i][k],
                         false => -push[i][k],
                     };
-                    sign * (centre(&spans[i], k) - mid[k]) * APART + away
+                    sign * (centre(&spans[i], k) - mid[k]) * share + away
                 };
                 let beside = (0..3)
                     .filter(|&j| j != k)
@@ -297,27 +300,53 @@ fn apart(boards: &[Board]) -> Vec<Board> {
                     }
                     false => 0.0,
                 };
-                let own = (centre(sb, k) - mid[k]).abs() * APART;
+                let own = (centre(sb, k) - mid[k]).abs() * share;
                 let need = face_a + moves(a) + extra - face_b - own;
                 push[b][k] = push[b][k].max(need);
             }
         }
     }
     let out = hi[1] - lo[1];
-    (boards.iter().zip(&spans).zip(&push))
+    let mut shifts: Vec<[f64; 3]> = (boards.iter().zip(&spans).zip(&push))
         .map(|((b, s), p)| {
             let mut shift = [0, 1, 2].map(|k| {
                 let off = centre(s, k) - mid[k];
-                off * APART + off.signum() * p[k]
+                off * share + off.signum() * p[k]
             });
             if b.drawer {
                 shift[1] -= out;
             }
-            Board {
-                lo: [0, 1, 2].map(|i| b.lo[i] + shift[i]),
-                hi: [0, 1, 2].map(|i| b.hi[i] + shift[i]),
-                ..*b
-            }
+            shift
+        })
+        .collect();
+    // a board lying flat on another or nearly (a tray over its shelf) slides out to the front
+    // until wholly before the lower one, as a drawer does, so that a whole stack shows
+    let flat = |s: &Span| (0..2).all(|j| s.1[2] - s.0[2] < s.1[j] - s.0[j]);
+    let mut up: Vec<usize> = (0..boards.len()).filter(|&i| flat(&spans[i])).collect();
+    up.sort_by(|&a, &b| spans[a].0[2].total_cmp(&spans[b].0[2]));
+    for (n, &lower) in up.iter().enumerate() {
+        let sl = &spans[lower];
+        let on: Vec<usize> = (up[n + 1..].iter().copied())
+            .filter(|&i| {
+                let su = &spans[i];
+                let over = (0..2).all(|j| su.1[j].min(sl.1[j]) - su.0[j].max(sl.0[j]) > 2.0);
+                let rise = su.0[2] - sl.1[2];
+                over && rise > -TOUCH && rise < STACK
+            })
+            .collect();
+        // all the boards on one shelf slide as far, the farthest a board needs to clear it
+        let past = (on.iter())
+            .map(|&i| spans[i].1[1] + shifts[i][1] - (sl.0[1] + shifts[lower][1]))
+            .fold(0.0, f64::max);
+        for &i in &on {
+            shifts[i][1] -= past;
+        }
+    }
+    (boards.iter().zip(&shifts))
+        .map(|(b, shift)| Board {
+            lo: [0, 1, 2].map(|i| b.lo[i] + shift[i]),
+            hi: [0, 1, 2].map(|i| b.hi[i] + shift[i]),
+            ..*b
         })
         .collect()
 }
@@ -1905,7 +1934,7 @@ fn assembly_pages(
                      débit.{copies}",
                     group.name
                 ),
-                apart,
+                |b| apart(b, APART),
             )
         })
         .collect();
@@ -1935,7 +1964,7 @@ fn assembly_pages(
             tables,
             &format!("{title} — Châssis"),
             &note,
-            |b| exploded(b, EXPLODE),
+            |b| apart(b, EXPLODE),
         );
         if carcass_pages.len() == count {
             break;
@@ -2210,7 +2239,7 @@ mod tests {
             b([0.0, 19.0, 0.0], [600.0, 38.0, 150.0]),
         );
         let back = b([0.0, 400.0, 0.0], [600.0, 419.0, 150.0]);
-        let moved = apart(&[front, side, back]);
+        let moved = apart(&[front, side, back], APART);
         assert!(
             moved[1].lo[1] - moved[0].hi[1] > 0.6 * 150.0,
             "{:?}",
@@ -2230,10 +2259,29 @@ mod tests {
             axes: None,
             view: 0,
         };
-        let moved = apart(&[b(-20.0), b(130.0), b(150.0), b(180.0)]);
+        let moved = apart(&[b(-20.0), b(130.0), b(150.0), b(180.0)], APART);
         for w in moved.windows(2) {
             assert!(w[1].lo[2] >= w[0].hi[2] - 1e-9, "{:?}", moved);
         }
+    }
+
+    #[test]
+    fn a_tray_over_its_shelf_slides_out_so_the_shelf_shows() {
+        let shelf = board([0.0, 0.0, 0.0], [1400.0, 600.0, 19.0], false);
+        let tray = board([0.0, 0.0, 29.0], [550.0, 550.0, 48.0], false);
+        let top = board([0.0, 0.0, 58.0], [550.0, 550.0, 77.0], false);
+        let moved = apart(&[shelf, tray, top], EXPLODE);
+        assert!(moved[1].hi[1] <= moved[0].lo[1] + 1e-6, "{:?}", moved);
+        assert!(moved[2].hi[1] <= moved[1].lo[1] + 1e-6, "{:?}", moved);
+        let back = board([0.0, 300.0, 29.0], [550.0, 600.0, 48.0], false);
+        let back = Board {
+            hi: [550.0, 650.0, 48.0],
+            ..back
+        };
+        let front = board([0.0, 0.0, 29.0], [550.0, 300.0, 48.0], false);
+        let moved = apart(&[shelf, back, front], EXPLODE);
+        assert!(moved[1].hi[1] <= moved[0].lo[1] + 1e-6, "{:?}", moved);
+        assert!(moved[2].hi[1] <= moved[1].lo[1] + 1e-6, "{:?}", moved);
     }
 
     #[test]

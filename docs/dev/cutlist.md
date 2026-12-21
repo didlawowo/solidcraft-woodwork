@@ -151,10 +151,12 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   (one holding nearly all is the furniture: its own components are looked at), else falls back
   to the names' prefixes.
   With assemblies the pages are `fronts_page` (camera `FRONT`, the closed boards, bubbles on
-  the fronts only), then `assembly_pages`: the carcass (exploded by `EXPLODE`) and each
-  assembly (set apart by `apart`: `APART` of the centres' distance, then `APART_GAP` of its size
-  more for each board face to face within `TOUCH` with one nearer its middle, plus `HIDE` of
-  their height side by side, since the nearer board hides a narrower gap) by `set_pages`, its
+  the fronts only), then `assembly_pages`: the carcass and each assembly, both set apart by
+  `apart` (the carcass by `EXPLODE` of the centres' distance, an assembly by `APART`; then
+  `APART_GAP` of its size more for each board face to face within `TOUCH` with one nearer its
+  middle, plus `HIDE` of their height side by side, since the nearer board hides a narrower gap;
+  and a flat board within `STACK` over another slides out to the front by the lower one's
+  depth, as a tray over its shelf would hide it, seen from above) by `set_pages`, its
   nomenclature (`nomenclature_rows`, sizes and material from `parts`) above the drawing fitted
   to the room left, and `scale_text`; `sizes` writes the row's length × width under the number
   of each board where `draw` found room (`Drawn::wide`: between `SIZES_TOP` and `SIZES_FOOT`
