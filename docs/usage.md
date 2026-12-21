@@ -1722,7 +1722,8 @@ placed in the furniture), each component of three numbered boards or more is an 
 views then run: *Façades*, the furniture closed and seen square on, each front (a board at the
 front, no thicker than 30 mm, wider and taller than 100 mm) with its number where it hangs,
 on every front even when two share a row (a pair of doors);
-*Châssis*, the boards outside the assemblies alone, exploded; then a page per assembly, under
+*Châssis*, the boards outside the assemblies alone, exploded, a board lying flat on another
+or nearly (a tray over its shelf) slid out to the front so that both show; then a page per assembly, under
 the component's whole name. Each of these pages opens with its nomenclature (N°, how many of
 its boards, their names, the row's length × width × thickness and material) and draws its
 boards as big as the page lets them, set a little apart so that the assembly still reads as
