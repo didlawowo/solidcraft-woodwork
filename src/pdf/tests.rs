@@ -727,3 +727,32 @@ fn a_long_nomenclature_runs_on_and_no_carcass_means_no_carcass_page() {
         assert!(y > 60.0, "{line}");
     }
 }
+
+#[test]
+fn the_boards_outside_the_shops_thicknesses_are_listed_to_check() {
+    let off = |reason: &str| {
+        let mut listed = list(1);
+        listed["off_rules"] = json!([{"material": "Spruce", "thickness": 6.0, "rows": [1],
+            "pieces": 2, "parts": ["Divider"], "reason": reason, "allowed_mm": [19.0]}]);
+        let pdf = render(&listed, "Kitchen", false);
+        well_formed(&pdf);
+        String::from_utf8_lossy(&pdf).into_owned()
+    };
+    let text = off("thickness");
+    assert!(text.contains(" v\u{fffd}rifier)"), "the heading");
+    assert!(text.contains("paisseurs hors des r\u{fffd}gles de l'atelier"));
+    // the thicknesses allowed, in the string's escaped brackets
+    assert!(text.contains("\\(19 mm\\)"));
+    assert!(!text.contains("plus de deux"));
+    assert!(off("thicknesses").contains("plus de deux"));
+    assert!(off("few").contains("une ou deux pi"));
+    for listed in [list(1), {
+        let mut l = list(1);
+        l["off_rules"] = json!([]);
+        l
+    }] {
+        let pdf = render(&listed, "Kitchen", false);
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(!text.contains(" v\u{fffd}rifier)") && !text.contains("gles de l'atelier"));
+    }
+}
