@@ -1643,7 +1643,11 @@ fn hollow_bodies_head_the_csv_and_the_message_stays_under_the_log_limit() {
         bodies.push(json!({"name": format!("Body{i} (2)"), "material": "MDF", "bbox": {"min": [0, 0, 0], "max": [18, 300, 400]}}));
     }
     let design = json!({ "bodies": bodies });
-    let options = json!({"_hollow": names[..80], "_left_out": names[80..], "sheets": "Épicéa trois plis à lamelles croisées = 2500x1250"});
+    // #19: with the parts with no material too, every part still says its count
+    let bare: Vec<String> = (0..40)
+        .map(|i| format!("Panneau sans matériau numéro {i} — chêne"))
+        .collect();
+    let options = json!({"_hollow": names[..80], "_left_out": names[80..], "_no_material": bare, "sheets": "Épicéa trois plis à lamelles croisées = 2500x1250"});
     let list = cutlist(&design, &BTreeMap::new(), false, &options).unwrap();
     let csv = list["csv"].as_str().unwrap();
     assert!(csv.starts_with("Not laid out,"));
@@ -1651,8 +1655,9 @@ fn hollow_bodies_head_the_csv_and_the_message_stays_under_the_log_limit() {
     assert_eq!(list["hollow"].as_array().unwrap().len(), 80);
     assert_eq!(list["oversize"].as_array().unwrap().len(), 40);
     let message = list["message"].as_str().unwrap();
-    assert!(message.starts_with("80 hollow bodies not split into parts"));
+    assert!(message.starts_with("40 parts with no material"));
     for part in [
+        "80 hollow bodies not split into parts",
         "parts not laid out",
         "sheet sizes for no material",
         "40 parts under a default name",
@@ -1660,8 +1665,11 @@ fn hollow_bodies_head_the_csv_and_the_message_stays_under_the_log_limit() {
     ] {
         assert!(message.contains(part), "{part}: {message}");
     }
-    assert!(message.len() < 1024, "{} bytes", message.len());
-    assert!(crate::log_line(message).len() <= crate::LOG_MAX);
+    assert!(message.len() <= crate::LOG_MAX, "{} bytes", message.len());
+    assert!(
+        !message.ends_with('…') && message.contains("(+"),
+        "{message}"
+    );
 }
 
 #[test]

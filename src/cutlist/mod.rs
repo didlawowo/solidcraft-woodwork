@@ -1887,37 +1887,49 @@ Worktop stock,Thickness (mm),Length (mm),Count
     // the parts with no material first, then the hollow bodies, what is too big, the sheet sizes
     // unused, the listed parts still under the app's default name, and the other bodies left
     // out.
-    let mut said = Vec::new();
+    // (what is said, the names it lists, their share in bytes): when all of it does not fit, the
+    // shares are halved until it does, and at the last only the counts are said (#19)
+    let mut said: Vec<(String, Vec<String>, usize)> = Vec::new();
+    let owned = |names: &[&str]| -> Vec<String> { names.iter().map(|n| n.to_string()).collect() };
     let plural =
         |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
     if !no_material.is_empty() {
-        said.push(format!(
-            "{} with no material, not in the cut list: give the real boards among them a material (Woodwork Material) to list them: {}",
-            plural(no_material.len(), "part", "parts"),
-            crate::some_names(&no_material, 200)
+        said.push((
+            format!("{} with no material, not in the cut list: give the real boards among them a material (Woodwork Material) to list them", plural(no_material.len(), "part", "parts")),
+            owned(&no_material),
+            200,
         ));
     }
     if !hollow.is_empty() {
-        said.push(format!(
-            "{} not split into parts, draw them as separate boards or bars: {}",
-            plural(hollow.len(), "hollow body", "hollow bodies"),
-            crate::some_names(&hollow, 200)
+        said.push((
+            format!(
+                "{} not split into parts, draw them as separate boards or bars",
+                plural(hollow.len(), "hollow body", "hollow bodies")
+            ),
+            owned(&hollow),
+            200,
         ));
     }
     if !oversize.is_empty() {
         let big: Vec<&str> = oversize.iter().filter_map(|o| o["part"].as_str()).collect();
-        said.push(format!(
-            "{} not laid out, too big for the sheet: {}",
-            plural(big.len(), "part", "parts"),
-            crate::some_names(&big, 120)
+        said.push((
+            format!(
+                "{} not laid out, too big for the sheet",
+                plural(big.len(), "part", "parts")
+            ),
+            owned(&big),
+            120,
         ));
     }
     if !supplied_names.is_empty() {
         let names: Vec<&str> = supplied_names.iter().map(String::as_str).collect();
-        said.push(format!(
-            "{} supplied by you, listed but not laid out nor bought: {}",
-            plural(names.len(), "part", "parts"),
-            crate::some_names(&names, 120)
+        said.push((
+            format!(
+                "{} supplied by you, listed but not laid out nor bought",
+                plural(names.len(), "part", "parts")
+            ),
+            owned(&names),
+            120,
         ));
     }
     let by_hand: Vec<&str> = (manual.iter())
@@ -1925,28 +1937,34 @@ Worktop stock,Thickness (mm),Length (mm),Count
         .filter_map(Value::as_str)
         .collect();
     if !by_hand.is_empty() {
-        said.push(format!(
-            "{} cut by hand from solid timber, listed apart with their rough size: {}",
-            plural(by_hand.len(), "part", "parts"),
-            crate::some_names(&by_hand, 120)
+        said.push((
+            format!(
+                "{} cut by hand from solid timber, listed apart with their rough size",
+                plural(by_hand.len(), "part", "parts")
+            ),
+            owned(&by_hand),
+            120,
         ));
     }
     if !unused_manual.is_empty() {
-        said.push(format!(
-            "cut by hand entries matching no board: {}",
-            crate::some_names(&unused_manual, 80)
+        said.push((
+            "cut by hand entries matching no board".to_string(),
+            owned(&unused_manual),
+            80,
         ));
     }
     if !unused_supplied.is_empty() {
-        said.push(format!(
-            "supplied entries matching no board: {}",
-            crate::some_names(&unused_supplied, 80)
+        said.push((
+            "supplied entries matching no board".to_string(),
+            owned(&unused_supplied),
+            80,
         ));
     }
     if !unused.is_empty() {
-        said.push(format!(
-            "sheet sizes for no material of the boards: {}",
-            crate::some_names(&unused, 80)
+        said.push((
+            "sheet sizes for no material of the boards".to_string(),
+            owned(&unused),
+            80,
         ));
     }
     if !off_rules.is_empty() {
@@ -1960,16 +1978,20 @@ Worktop stock,Thickness (mm),Length (mm),Count
             })
             .collect();
         let off: Vec<&str> = off.iter().map(String::as_str).collect();
-        said.push(format!(
-            "boards outside the shop's thicknesses, to check (off_rules): {}",
-            crate::some_names(&off, 120)
+        said.push((
+            "boards outside the shop's thicknesses, to check (off_rules)".to_string(),
+            owned(&off),
+            120,
         ));
     }
     if !unnamed.is_empty() {
-        said.push(format!(
-            "{} under a default name, rename them (body.rename): {}",
-            plural(unnamed.len(), "part", "parts"),
-            crate::some_names(&unnamed, 80)
+        said.push((
+            format!(
+                "{} under a default name, rename them (body.rename)",
+                plural(unnamed.len(), "part", "parts")
+            ),
+            owned(&unnamed),
+            80,
         ));
     }
     // the parts with no material are already named above
@@ -1977,16 +1999,38 @@ Worktop stock,Thickness (mm),Length (mm),Count
         .filter(|name| !no_material.contains(name))
         .collect();
     if !rest.is_empty() {
-        said.push(format!(
-            "{} left out of the cut list: {}",
-            plural(rest.len(), "body", "bodies"),
-            crate::some_names(&rest, 300)
+        said.push((
+            format!(
+                "{} left out of the cut list",
+                plural(rest.len(), "body", "bodies")
+            ),
+            owned(&rest),
+            300,
         ));
     }
     if !said.is_empty() {
-        list["message"] = json!(said.join(". "));
+        list["message"] = json!(fitted_message(&said));
     }
     Ok(list)
+}
+
+/// The message's parts joined, in at most `crate::LOG_MAX` bytes: each part's names in its share,
+/// the shares halved until the whole fits, then the parts without their names (#19).
+fn fitted_message(said: &[(String, Vec<String>, usize)]) -> String {
+    for halved in 0..5 {
+        let message = (said.iter())
+            .map(|(head, names, share)| {
+                let names: Vec<&str> = names.iter().map(String::as_str).collect();
+                format!("{head}: {}", crate::some_names(&names, share >> halved))
+            })
+            .collect::<Vec<_>>()
+            .join(". ");
+        if message.len() <= crate::LOG_MAX {
+            return message;
+        }
+    }
+    let heads: Vec<&str> = said.iter().map(|(head, _, _)| head.as_str()).collect();
+    crate::cut(&heads.join(". "), crate::LOG_MAX)
 }
 
 #[cfg(test)]
