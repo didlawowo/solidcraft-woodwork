@@ -43,8 +43,10 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   used for its layouts, its sheet count and its yield; `sheet_mm` stays the dialog's size, and
   each line of `sheets` carries its `size_mm`. The message is put together from capped parts
   (no material, hollow, oversize, unused sizes, default names (`unnamed`, from
-  `cutlist::default_name`), left out) and `lib.rs` still cuts it at the log
-  limit.
+  `cutlist::default_name`), left out), each listing its names in its share of bytes:
+  `cutlist::fitted_message` halves the shares until the whole fits in `LOG_MAX` (#19); if it still does not, only the
+  sentences are kept, without their names, cut at `LOG_MAX` (in practice out of reach: the
+  sentences alone are about 700 bytes).
 - Boards outside the shop's thicknesses (`thicknesses` setting, `cutlist::thicknesses`, keyed by
   `cost::key`; `cutlist::off_rules`): only the boards laid out on sheets are checked, grouped by
   material and thickness. A named material is checked against its list; any other by the general
