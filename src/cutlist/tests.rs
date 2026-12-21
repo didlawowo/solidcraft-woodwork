@@ -1892,6 +1892,32 @@ fn boards_outside_the_shops_thicknesses_are_to_check() {
     assert_eq!(few(3), vec![]);
     // one thickness alone, however few boards, is never to check
     assert_eq!(reasons(&off_rules(&boards(&[("Oak", 60, 1)]), &[])), vec![]);
+    // a thickness in hundredths, as the board is measured to the tenth
+    let allowed = thicknesses("Oak = 18.25").unwrap();
+    assert_eq!(
+        reasons(&off_rules(
+            &boards(&[("Oak", 183, 1), ("Oak", 190, 2)]),
+            &allowed
+        ))
+        .len(),
+        1
+    );
+    // `Oak` and `OAK` are one material in three thicknesses
+    let laid = boards(&[
+        ("Oak", 190, 1),
+        ("Oak", 190, 1),
+        ("Oak", 190, 1),
+        ("oak", 80, 2),
+        ("oak", 80, 2),
+        ("oak", 80, 2),
+        ("OAK", 60, 3),
+        ("OAK", 60, 3),
+        ("OAK", 60, 3),
+    ]);
+    assert!(reasons(&off_rules(&laid, &[]))
+        .iter()
+        .all(|r| r.2 == "thicknesses"));
+    assert_eq!(off_rules(&laid, &[]).len(), 3);
     // the material is matched by its key, as the settings write it
     let allowed = thicknesses("spruce  = 19").unwrap();
     assert_eq!(

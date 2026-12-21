@@ -1211,16 +1211,21 @@ pub fn off_rules(boards: &[(String, i64, usize)], allowed: &[(String, Vec<f64>)]
     }
     let at = |t: i64| boards.iter().filter(|b| b.1 == t).count();
     let thick: BTreeSet<i64> = boards.iter().map(|b| b.1).collect();
-    let of = |m: &str| groups.keys().filter(|(g, _)| g == m).count();
+    // `Oak` and `oak` are one material, as the settings name it
+    let of = |m: &str| {
+        let key = crate::cost::key(m);
+        groups
+            .keys()
+            .filter(|(g, _)| crate::cost::key(g) == key)
+            .count()
+    };
     let mut off = Vec::new();
     for ((material, t), (rows, pieces)) in &groups {
         let listed = allowed
             .iter()
             .find(|(n, _)| *n == crate::cost::key(material));
         let reason = match listed {
-            Some((_, list)) if !list.iter().any(|v| (v * 10.0 - *t as f64).abs() < 0.5) => {
-                "thickness"
-            }
+            Some((_, list)) if !list.iter().any(|v| (v * 10.0).round() as i64 == *t) => "thickness",
             Some(_) => continue,
             None if of(material) > 2 => "thicknesses",
             None if thick.len() > 1 && at(*t) <= 2 => "few",

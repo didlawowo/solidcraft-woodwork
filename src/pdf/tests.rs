@@ -740,7 +740,11 @@ fn the_boards_outside_the_shops_thicknesses_are_listed_to_check() {
     };
     let text = off("thickness");
     assert!(text.contains(" v\u{fffd}rifier)"), "the heading");
-    assert!(text.contains("paisseurs hors des r\u{fffd}gles de l'atelier"));
+    // the warning at the head of the list, which points to the section
+    assert!(
+        text.contains("sous les pi\u{fffd}ces."),
+        "the warning at the head"
+    );
     // the thicknesses allowed, in the string's escaped brackets
     assert!(text.contains("\\(19 mm\\)"));
     assert!(!text.contains("plus de deux"));
@@ -753,6 +757,6 @@ fn the_boards_outside_the_shops_thicknesses_are_listed_to_check() {
     }] {
         let pdf = render(&listed, "Kitchen", false);
         let text = String::from_utf8_lossy(&pdf);
-        assert!(!text.contains(" v\u{fffd}rifier)") && !text.contains("gles de l'atelier"));
+        assert!(!text.contains(" v\u{fffd}rifier)") && !text.contains("sous les pi\u{fffd}ces."));
     }
 }

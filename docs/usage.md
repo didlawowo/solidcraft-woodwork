@@ -1665,7 +1665,8 @@ goes by a general rule: a material in more than two thicknesses, and a thickness
 boards of the design have. The reply lists them under `off_rules` (material, thickness, rows,
 pieces, part names, `reason` `thickness`, `thicknesses` or `few`, and `allowed_mm`), the message
 names them, and the PDF says so at its head and lists them in a table « À vérifier » under the
-parts. Boards you supply or cut by hand, worktops and timber bought to length are not checked.
+parts. Boards you supply or cut by hand, and worktops and timber bought to length, are not checked;
+a worktop laid out on a sheet is.
 Until the settings say otherwise the field holds the list `cutlist::DEFAULT_THICKNESSES`:
 `Épicéa 3 plis = 19; Mélaminé blanc = 10, 19; Médium = 10, 19; Medium décor chêne = 19`.
 
