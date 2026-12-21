@@ -151,18 +151,25 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   (one holding nearly all is the furniture: its own components are looked at), else falls back
   to the names' prefixes.
   With assemblies the pages are `fronts_page` (camera `FRONT`, the closed boards, bubbles on
-  the fronts only), then `assembly_pages`: the carcass (exploded by `EXPLODE`) and each
-  assembly (set apart by `apart`: `APART` of the centres' distance, then `APART_GAP` of its size
+  the fronts only), then `assembly_pages`: the carcass and each assembly, both set apart by
+  `apart` (the carcass by `EXPLODE` of the centres' distance, an assembly by `APART`; then `APART_GAP` of its size
   more for each board face to face within `TOUCH` with one nearer its middle, plus `HIDE` of
-  their height side by side, since the nearer board hides a narrower gap) by `set_pages`, its
-  nomenclature (`nomenclature_rows`, sizes and material from `parts`) above the drawing fitted
-  to the room left, and `scale_text`; `sizes` writes the row's length × width under the number
-  of each board where `draw` found room (`Drawn::wide`: between `SIZES_TOP` and `SIZES_FOOT`
-  under the anchor, the widest of `SIZES_ROOM`, its middle on the anchor's face in sight, its
-  ends there or on no board), but not where another number stands, and `bubbles_clear_of`
-  keeps the numbers off the sizes written. An assembly `loose` (no two of its boards `joined`: within
-  `CONTACT` on every axis and overlapping on two, none turned) gets no pages, only its name and
-  numbers in the carcass's note; with no carcass it keeps them.
+  their height side by side, since the nearer board hides a narrower gap;
+  and a flat board within `STACK` over another slides out to the front by the lower one's
+  depth, as a tray over its shelf would hide it, seen from above). The carcass goes by
+  `set_pages`, its nomenclature (`nomenclature_rows`, sizes and material from `parts`) above
+  the drawing fitted to the room left, and `scale_text`; the assemblies by `packed_pages`, up to
+  `PACKED_MOST` on a page in the design's order, one nomenclature for them all and a cell each
+  (two abreast) at least `PACKED_ROOM` high, its name, copies and scale over its own fitted
+  drawing; an assembly whose table alone leaves less than that goes by `set_pages`. One
+  `hidden_list` for all of a page's drawings. On both, `sizes` writes the row's length × width
+  under the number of each board where `draw` found room (`Drawn::wide`: between `SIZES_TOP`
+  and `SIZES_FOOT` under the anchor, the widest of `SIZES_ROOM`, its middle on the anchor's face
+  in sight, its ends there or on no board), but not where another number stands, and
+  `bubbles_clear_of` keeps the numbers off the sizes written (on `packed_pages`, all the page's
+  numbers at once).  An assembly is loose when no two boards are joined (within
+  `CONTACT` on every axis and overlapping on two) and none is turned. If all copies are loose
+  and there is a carcass, only the carcass note lists their name and numbers in the exploded views.
 - DXF (`dxf::holes`): `model.faces` answers in world coordinates, also for a moved cabinet, a
   door in its sub-component and an open door, so a board's own axes are taken from its flat
   faces (the biggest is the thickness), not from the bounding box. Face areas are of the

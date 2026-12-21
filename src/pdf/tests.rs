@@ -628,7 +628,7 @@ fn the_carcass_the_fronts_and_each_component_get_a_page() {
     for title in [
         "(Kitchen \u{fffd} Fa\u{fffd}ades)",
         "(Kitchen \u{fffd} Ch\u{fffd}ssis)",
-        "(Kitchen \u{fffd} Tiroir du bas)",
+        "(Kitchen \u{fffd} Ensembles)",
     ] {
         assert!(text.contains(title), "{title}");
     }
@@ -650,7 +650,7 @@ fn the_carcass_the_fronts_and_each_component_get_a_page() {
     assert_eq!(discs(&fronts, 6), 1);
     assert_eq!((1..=5).map(|n| discs(&fronts, n)).sum::<usize>(), 0);
     // the carcass: its own boards, one bubble a number, its nomenclature and its scale
-    let carcass = page("Ch\u{fffd}ssis)", "Tiroir du bas)");
+    let carcass = page("Ch\u{fffd}ssis)", "Ensembles)");
     assert_eq!(
         (1..=3).map(|n| discs(&carcass, n)).collect::<Vec<_>>(),
         [1, 1, 1]
@@ -663,11 +663,12 @@ fn the_carcass_the_fronts_and_each_component_get_a_page() {
     );
     assert!(carcass.contains("(\u{fffd}chelle 1:"), "its scale");
     assert!(
-        carcass.contains("Tiroir du bas page 4"),
+        carcass.contains("page 4 : Tiroir du bas"),
         "where the assembly is"
     );
     // the drawer: its boards only, each number once, the list's material
-    let drawer = page("Tiroir du bas)", "Liste de d");
+    let drawer = page("Ensembles)", "Liste de d");
+    assert!(drawer.contains("(Tiroir du bas)"), "the cell's name");
     assert_eq!(
         (4..=6).map(|n| discs(&drawer, n)).collect::<Vec<_>>(),
         [1, 1, 1]
@@ -705,14 +706,14 @@ fn a_long_nomenclature_runs_on_and_no_carcass_means_no_carcass_page() {
         text.contains("(Rack \u{fffd} Rack \\(suite\\))"),
         "the rack's table runs on"
     );
-    assert!(text.contains("(Rack \u{fffd} Shelf)"));
+    assert!(text.contains("(Rack \u{fffd} Ensembles)"));
     // every batten's row is somewhere in the rack's table, each once
     let rack = text
         .split_once("(Rack \u{fffd} Rack)")
         .map(|t| t.1)
         .unwrap_or_default();
     let rack = rack
-        .split_once("(Rack \u{fffd} Shelf)")
+        .split_once("(Rack \u{fffd} Ensembles)")
         .map(|t| t.0)
         .unwrap_or_default();
     for i in 0..40 {
