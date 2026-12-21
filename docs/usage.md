@@ -1533,12 +1533,14 @@ inches as fractions to 1/32. It also:
   name says otherwise (MDF, HDF, Isorel, melamine or bilaminé, particleboard, OSB, laminate but not laminated timber, glass, metal), with its
   length along its longest side;
 - checks the sweep of Woodwork doors and drawer fronts against each other, even if
-  the design shows them open. **Save as** refuses collisions, less than 3 mm clearance
-  between moving fronts, incompatible side-mounted slide clearances or drilling, and
-  incomplete checks reported under `fabrication.unchecked`. Leave the filename empty
-  for a diagnostic reply. A pair may only collide when both are open. Check the two
+  the design shows them open, and reports in `fabrication.issues` collisions, less than
+  3 mm clearance between moving fronts, incompatible side-mounted slide clearances or
+  drilling, and under `fabrication.unchecked` what could not be checked. These are
+  warnings: the file is still written. **Save as** refuses only what is certain on the
+  model: a hole that leaves its board or meets another, a part bigger than the usable
+  sheet, a thickness outside the workshop's list for its material. A pair may only collide when both are open. Check the two
   positions under `fabrication.issues[].at`, in the order of `parts` and `units`.
-  Move a filler, change the hinge side or limit the opening before trying again.
+  To clear a warning, move a filler, change the hinge side or limit the opening.
   This is a sampled check of rectangular fronts. It can miss contacts between samples
   and excludes drawer interiors. The 3 mm minimum applies throughout travel.
   It does not resize existing fronts. On new adjacent overlay cabinets, set
@@ -1561,11 +1563,11 @@ inches as fractions to 1/32. It also:
   The audit translates the rotated door, handle and any folded return.
   SolidCraft's native joint and its viewport still use a fixed pivot.
   Verify the pins for each plate, overlay and opening limit before making parts.
-  The mechanism does not check the links themselves for interference. A 2 mm reveal may block export.
+  The mechanism does not check the links themselves for interference. A 2 mm reveal is reported as a clearance warning.
   The check moves a box around each detected handle fixing or pair of fixings.
   Set `handle_projection` (35 mm) and `handle_width` (30 mm, added to the span
   between screws) to suit your hardware. Model walls as solid bodies. Contacts
-  with fixed bodies or handle boxes block export. Check the actual hardware
+  with fixed bodies or handle boxes are reported as warnings. Check the actual hardware
   shape and any gaps between samples separately.
   Side gaps are measured against the cabinet sides. The standard side slide also
   checks the configured slide thickness and mounting hole heights and spacing.
@@ -1837,7 +1839,7 @@ be drawn on a sheet and is only counted, in the reply's `dxf_edge_holes`; groove
 panel's) are not drawn; at Cut sizes a hole is placed from the part's middle, so up to half the
 banding (1 mm) off toward a banded edge; a square or nearly square part may get its holes
 turned a quarter against its grain, as its length is told from its width by size. A design with more drilled boards than a run's 256
-commands allow blocks the whole DXF export. Split the job into smaller lots. A sketch's
+commands allow gets outlines only for the rest, named in `dxf_holes_skipped`. A sketch's
 **Insert DXF** reads the files back.
 
 For scripts the reply has, beside the rows (a notched side's row also has `note`): `sheets` per material and thickness (`area_m2`,

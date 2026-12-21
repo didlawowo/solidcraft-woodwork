@@ -1499,7 +1499,7 @@ pub fn save(entry: &str, params: &Value, result: &mut Value, write: Write) -> Re
         )
     };
     if cutlist::file_name(entry, params)?.is_some() {
-        fabrication::enforce(&result["fabrication"])?;
+        fabrication::enforce(result)?;
     }
     // the boards' boxes for a PDF's views (`pdf::views`), never part of the reply
     let views = (result.as_object_mut()).and_then(|list| list.remove("_views"));

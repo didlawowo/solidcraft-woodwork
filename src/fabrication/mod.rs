@@ -248,7 +248,10 @@ impl Audit {
                 continue;
             }
             *left -= 1;
-            let faces = run("model.faces", json!({"body":name}))?;
+            let Ok(faces) = run("model.faces", json!({"body":name})) else {
+                self.unchecked.push(name);
+                continue;
+            };
             let Some(rect) = footprint(&faces) else {
                 self.unchecked.push(name);
                 continue;
@@ -282,15 +285,24 @@ impl Audit {
                 5.
             };
             let n = ((t.limits[1] - t.limits[0]) / step).ceil().clamp(1., 128.) as usize;
+            // A door the profile cannot move through its travel is left unchecked, not the list.
             let shifts = if let Some((owner, _)) = parent {
-                offsets
-                    .get(owner)
-                    .ok_or_else(|| format!("porte porteuse absente : {owner}"))?
-                    .clone()
+                offsets.get(owner).cloned().ok_or(name.clone())
             } else if slide {
-                vec![[0.; 2]; n + 1]
+                Ok(vec![[0.; 2]; n + 1])
             } else {
-                self.profiles.shifts(&name, t, rect, n)?
+                self.profiles.shifts(&name, t, rect, n)
+            };
+            let shifts = match shifts {
+                Ok(s) if !s.is_empty() => s,
+                Ok(_) => {
+                    self.unchecked.push(name);
+                    continue;
+                }
+                Err(why) => {
+                    self.unchecked.push(format!("{name} ({why})"));
+                    continue;
+                }
             };
             let n = shifts.len() - 1;
             let sample = |rect| {
@@ -324,8 +336,7 @@ impl Audit {
             cache.insert(name.clone(), faces);
             self.motions
                 .push(json!({"part":name,"unit":unit(t),"limits":t.limits,"samples":n+1}));
-            if four_bar {
-                let info = self.motions.last_mut().unwrap();
+            if let Some(info) = self.motions.last_mut().filter(|_| four_bar) {
                 info["offsets_mm"] = json!(shifts);
                 info["mechanism"] = json!(if fold { "linked_fold" } else { "four_bar" });
             }
@@ -538,9 +549,11 @@ pub fn inspect(
         .flatten()
         .filter_map(|b| Some((b["name"].as_str()?, &b["bbox"])))
         .collect();
-    let joints = run("joint.list", json!({}))?;
     let mut cache = BTreeMap::new();
-    audit.movements(ours, &joints, run, &mut left, &mut cache)?;
+    match run("joint.list", json!({})) {
+        Ok(joints) => audit.movements(ours, &joints, run, &mut left, &mut cache)?,
+        Err(_) => audit.unchecked.push("articulations".into()),
+    }
     let drilled: std::collections::BTreeSet<_> = ours["bodies"]
         .as_array()
         .into_iter()
@@ -565,7 +578,15 @@ pub fn inspect(
                     continue;
                 }
                 left -= 1;
-                run("model.faces", json!({"body":name}))?
+                match run("model.faces", json!({"body":name})) {
+                    Ok(faces) => faces,
+                    // the DXF needs the holes: as before, its write stops on the error
+                    Err(why) if dxf => return Err(why),
+                    Err(_) => {
+                        audit.unchecked.push(name);
+                        continue;
+                    }
+                }
             };
             if name.ends_with(" Left")
                 || name.ends_with(" Right")
@@ -620,37 +641,44 @@ pub fn inspect(
     Ok(())
 }
 
-pub fn enforce(report: &Value) -> Result<(), String> {
-    let issues = report["issues"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    if let Some(issue) = issues.first() {
-        let reason = match issue["kind"].as_str() {
-            Some("collision") => "collision à l’ouverture",
-            Some("clearance") => "jeu entre façades inférieur à 3 mm",
-            Some("handle") => "collision de poignée",
-            Some("obstacle") => "obstacle fixe sur la trajectoire",
-            Some("edge") => "perçage de chant incompatible",
-            Some("slide") => "jeu latéral de coulisse incompatible",
-            _ => "perçages incompatibles",
-        };
-        let names = issues
-            .iter()
-            .flat_map(|v| v["parts"].as_array().into_iter().flatten())
-            .filter_map(Value::as_str)
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .collect::<Vec<_>>()
-            .join(", ");
-        return Err(format!(
-            "Export bloqué ({} anomalies). Premier motif : {reason}. Pièces concernées : {names}. Consulter la liste sans fichier pour le détail.", issues.len()
+/// Refuses a file only for what is certain on the model: a hole leaving its board or two holes
+/// meeting, a part bigger than the usable sheet, a thickness outside the workshop's list for
+/// its material. Moving fronts, handles, obstacles, slides and incomplete checks are warnings
+/// in the reply's `fabrication`: the sweep is sampled and its envelopes are estimates.
+pub fn enforce(list: &Value) -> Result<(), String> {
+    let items = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let names = |parts: &Value| {
+        let all = parts.as_array().into_iter().flatten();
+        all.filter_map(Value::as_str).collect::<Vec<_>>().join(", ")
+    };
+    let mut problems = Vec::new();
+    for issue in items(&list["fabrication"]["issues"]) {
+        if issue["kind"] == "bore" || issue["kind"] == "bores" {
+            let fix = "perçage hors de la pièce ou perçages qui se rejoignent";
+            problems.push(format!("{fix} sur {}", names(&issue["parts"])));
+        }
+    }
+    for part in items(&list["oversize"]) {
+        let name = part["part"].as_str().unwrap_or("?");
+        problems.push(format!(
+            "« {name} » ne tient pas sur le panneau (vérifier le format, la marge et le fil)"
         ));
     }
-    if let Some(name) = report["unchecked"][0].as_str() {
-        return Err(format!("Export bloqué : contrôle incomplet pour {name}. Vérifier la géométrie ou réduire le lot."));
+    for rule in items(&list["off_rules"]) {
+        if rule["reason"] == "thickness" {
+            problems.push(format!(
+                "épaisseur hors des règles de l’atelier pour {} (vérifier le matériau)",
+                names(&rule["parts"])
+            ));
+        }
     }
-    Ok(())
+    if problems.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "Export bloqué : {}. Aucun fichier écrit.",
+        problems.join(" ; ")
+    ))
 }
 
 fn compatible(box_holes: &[[f64; 4]], side_holes: &[[f64; 4]]) -> bool {

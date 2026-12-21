@@ -202,8 +202,10 @@ impl Audit {
                 if !fetched && obstacle.z[1] - obstacle.z[0] <= 100. && *left > 0 {
                     *left -= 1;
                     fetched = true;
-                    let edges = run("model.edges", json!({"body":name}))?;
-                    contour = outline(&edges, obstacle.z[1]);
+                    // no outline on an error: the box alone, a possible false positive
+                    contour = run("model.edges", json!({"body":name}))
+                        .ok()
+                        .and_then(|edges| outline(&edges, obstacle.z[1]));
                 }
                 if let Some(ref loop_edges) = contour {
                     let Some(k) = a.poses.iter().position(|r| intersects(*r, loop_edges)) else {

@@ -120,3 +120,15 @@ def test_shared_reveal_and_concealed_hinge(approval):
         assert len(path) == 111 and max(map(abs, path[0])) < 1e-6
     assert 9 < paths["Cabinet Door L"][90][0] < 10
     assert -10 < paths["Cabinet Door R"][90][0] < -9
+
+
+def test_the_reference_kitchen_saves_despite_motion_warnings(approval):
+    # Sampled collisions and clearances are warnings: the file is still written.
+    folder = ROOT / "dist" / "kitchen-saved"
+    with own_profile(folder) as install:
+        install["params"]["approve"]["folders"].append(
+            {"name": "cutlists", "path": str(folder), "read": False, "write": True})
+        listed = cli([install, plugin(approval, "cutlist", {"file": "Kitchen", "format": "csv"})],
+                     "--in", str(ROOT / "examples" / "kitchen.sc"))[-1]["result"]
+        assert listed["saved"] == "Kitchen.csv" and (folder / "Kitchen.csv").exists(), listed.get("saved")
+        assert any(v["kind"] == "collision" for v in listed["fabrication"]["issues"])

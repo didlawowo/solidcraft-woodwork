@@ -393,8 +393,8 @@ def test_a_design_with_a_hundred_bodies_of_your_own_is_listed(approval):
     assert listed["boards"] > 0 and sorted(listed["left_out"]) == sorted(names), listed["left_out"]
 
 
-def test_front_gap_during_opening_blocks_export(approval):
+def test_front_gap_during_opening_is_a_warning(approval):
     # A nominal 3 mm reveal leaves only 2.10 mm as both leaves turn 5 degrees.
     cabinet = plugin(approval, "cabinet", {"doors": 2, "reveal": 3, "handles": "knob"})
-    why = refused([cabinet, plugin(approval, "cutlist", {"file": "blocked", "format": "csv"})])
-    assert "jeu entre façades inférieur à 3 mm" in why, why
+    report = cli([cabinet, plugin(approval, "cutlist")])[-1]["result"]["fabrication"]
+    assert any(v["kind"] == "clearance" for v in report["issues"]), report["issues"]

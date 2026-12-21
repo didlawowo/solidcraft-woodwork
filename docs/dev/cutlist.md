@@ -110,7 +110,10 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   a top outline is available within the query budget. Cutouts and complex
   shapes may produce false positives. Handle boxes follow the fixing axes
   with the same transforms as their fronts.
-  The diagnostic includes `issues` and `unchecked`, either blocks writing.
+  The diagnostic includes `issues` and `unchecked`, warnings in the reply.
+  `fabrication::enforce`, before any write, refuses only `bore` and `bores` issues,
+  `oversize` parts and `off_rules` of reason `thickness`. A failed `model.faces`,
+  `model.edges` or `joint.list` marks the part unchecked (a DXF still stops on its holes').
   Reproduce with `python build.py kitchen_motion`. The test replays the reported
   poses in memory with `joint.drive` and `inspect.interference` on the sample.
 - Door clashes (`cutlist::clashes`, #140, the reply's `clashes` and `Clash` CSV lines): a box
@@ -208,8 +211,8 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   tessellation (a 5 mm hole's is 10 % short), so a hole's depth comes from its round face's
   centroid, half way down. Only holes along the thickness are drawn; holes into an edge are
   counted (`dxf_edge_holes`), grooves are not drawn. One `model.faces` per board with a round
-  face (`face_types.cylinder` in `inspect.measure`), so past the command limit the remaining
-  boards go into `dxf_holes_skipped` and block DXF output. Holes are placed from the part's middle, so at Cut
+  face (`face_types.cylinder` in `inspect.measure`), so past the command limit the rest get
+  outlines only (`dxf_holes_skipped`). Holes are placed from the part's middle, so at Cut
   sizes they are up to half the banding off, and the part's length is told from its width by
   size, so a nearly square part's holes can be turned a quarter. Layer names write a decimal
   point as `P` (R12 takes no `.`).

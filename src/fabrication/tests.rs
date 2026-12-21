@@ -67,8 +67,8 @@ fn opposite_drills_must_leave_material_and_stay_inside() {
     audit.drill(&part, 18., &[hole(102, 8, false)]);
     audit.drill(&part, 18., &[hole(115, 20, false)]);
     assert_eq!(audit.problems.len(), 3);
-    assert!(enforce(&audit.report()).is_err());
-    assert!(enforce(&json!({"unchecked":["Door"]})).is_err());
+    assert!(enforce(&json!({"fabrication": audit.report()})).is_err());
+    assert!(enforce(&json!({"fabrication":{"unchecked":["Door"]}})).is_ok());
 }
 
 #[test]
@@ -91,9 +91,28 @@ fn diagnostic_stays_readable_but_blockers_stop_the_writer() {
     let mut shown = bad.clone();
     crate::save("cutlist", &json!({}), &mut shown, &mut never).unwrap();
     assert_eq!(shown, bad);
-    for format in ["pdf", "csv", "labels", "dxf"] {
+    // a sampled collision is a warning: the file is written
+    let mut written = 0;
+    let options = json!({"file":"test","format":"csv"});
+    crate::save("cutlist", &options, &mut bad.clone(), &mut |_, _, _| {
+        written += 1;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(written, 1);
+    let certain = [
+        json!({"fabrication":{"issues":[{"kind":"bore","parts":["Shelf"]}]}}),
+        json!({"oversize":[{"part":"Shelf"}]}),
+        json!({"off_rules":[{"reason":"thickness","parts":["Shelf"]},{"reason":"few"}]}),
+    ];
+    for (format, mut list) in ["pdf", "csv", "dxf"].into_iter().zip(certain) {
         let options = json!({"file":"test","format":format});
-        let err = crate::save("cutlist", &options, &mut bad.clone(), &mut never).unwrap_err();
-        assert!(err.contains("collision") && err.contains("A, B"));
+        let err = crate::save("cutlist", &options, &mut list, &mut never).unwrap_err();
+        assert!(
+            err.contains("Export bloqué") && err.contains("Shelf"),
+            "{err}"
+        );
     }
+    let few = json!({"csv":"ok","off_rules":[{"reason":"few"},{"reason":"thicknesses"}]});
+    assert!(enforce(&few).is_ok());
 }
