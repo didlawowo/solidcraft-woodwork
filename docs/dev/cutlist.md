@@ -79,6 +79,25 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   over SolidCraft's 16 384-triangle budget for a plugin is refused, and the app then discards
   the whole run (measured on 0.51.2 and 0.53.0), so no fallback in the plugin can rescue it: a
   board denser than about 810 20 mm holes still stops the cut list (#392).
+- `fabrication::inspect` uses `joint.list` and the world planes returned by
+  `model.faces`. Each active named slide or door starts at its measured pose.
+  Sample limits independently every 5 degrees or 20 mm at most, capped at 128
+  intervals per joint. A return panel follows the same fraction of its parent
+  hinge's travel. The two leaves of that hinge are not checked against one another.
+  `axis_gap_mm` is the minimum over pose pairs of the largest separating-axis gap
+  on the two rectangles and Z. It is a conservative clearance estimate, not the
+  volume of interference. Thresholds are 1 mm between fronts and 0.1 mm for
+  slide mounting, with 0.01 mm numerical tolerance on front and side gaps.
+- `fabrication.slides` gives the two side gaps in world axis order. The
+  side-mounted slide check uses the design's HW parameters. It matches two
+  holes of the expected diameter on each member by pitch and height. It does
+  not check longitudinal offsets or identify a specific hardware catalogue item.
+  The panel check reuses the DXF face coordinates (also on previews) to check
+  rectangular containment, depth and intersecting bores, allowing coaxial
+  counterbores. The output counts holes into an edge without validating them.
+  The diagnostic includes `issues` and `unchecked`, either blocks writing.
+  Reproduce with `python build.py kitchen_motion`. The test replays the reported
+  poses in memory with `joint.drive` and `inspect.interference` on the sample.
 - Door clashes (`cutlist::clashes`, #140, the reply's `clashes` and `Clash` CSV lines): a box
   cabinet's edge door (the one nearest a side with `<Side> hinge plate` features) and any other
   cabinet's ` Door`, ` Front` or integrated ` Box front` (its drawer has no `Front`) body within
@@ -174,8 +193,8 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   tessellation (a 5 mm hole's is 10 % short), so a hole's depth comes from its round face's
   centroid, half way down. Only holes along the thickness are drawn; holes into an edge are
   counted (`dxf_edge_holes`), grooves are not drawn. One `model.faces` per board with a round
-  face (`face_types.cylinder` in `inspect.measure`), so past the command limit the rest get
-  outlines only (`dxf_holes_skipped`). Holes are placed from the part's middle, so at Cut
+  face (`face_types.cylinder` in `inspect.measure`), so past the command limit the remaining
+  boards go into `dxf_holes_skipped` and block DXF output. Holes are placed from the part's middle, so at Cut
   sizes they are up to half the banding off, and the part's length is told from its width by
   size, so a nearly square part's holes can be turned a quarter. Layer names write a decimal
   point as `P` (R12 takes no `.`).

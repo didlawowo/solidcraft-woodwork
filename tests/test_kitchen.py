@@ -22,3 +22,58 @@ def test_the_kitchen_builds_and_survives_a_rebuild(approval):
     names = [b["name"] for b in results[1]["bodies"]]
     assert any(n.startswith("Wall 4 joint") and model(n) for n in names), names
     assert not any(n.startswith("Wall 3 joint") for n in names)
+
+
+def test_kitchen_motion_and_slide_drilling(approval):
+    # Drive a copy in memory. The audit must use the original open poses, even
+    # though the following kernel checks move two doors and a drawer.
+    a, b = "Wall 1 Door R", "Wall 2 Door"
+    drawer, door = "Base 2 Drawer 2", "Base 1 Door R"
+    def interference(first, second):
+        return {"command": "inspect.interference", "params": {"bodies": [first, second]}}
+
+    steps = [plugin(approval, "cutlist")]
+    for angle in (0, 90, 110):
+        steps.extend([drive(a + " hinge", angle), drive(b + " hinge", angle), interference(a, b)])
+    steps.extend([drive(door + " hinge", 110), drive(drawer + " slide", 300),
+                  interference(drawer + " Front", door)])
+    results = cli(steps, "--in", str(ROOT / "examples" / "kitchen.sc"))
+    report = results[0]["result"]["fabrication"]
+    assert report["unchecked"] == [], report
+    assert sum(m["unit"] == "deg" for m in report["motions"]) == 16
+    assert sum(m["unit"] == "mm" for m in report["motions"]) == 4
+    assert len(report["slides"]) == 4
+    for slide in report["slides"]:
+        assert slide["matched_sides"] == 2 and slide["required_mm"] == 12.7, slide
+        assert all(abs(g - 12.7) < 0.01 for g in slide["side_gaps_mm"]), slide
+    assert report["drilled_panels"] == 80 and report["holes"] == 734, report
+    assert report["edge_holes_out_of_scope"] == 144
+    assert all(v["kind"] == "collision" for v in report["issues"]), report["issues"]
+    pairs = [set(v["parts"]) for v in report["issues"]]
+    assert {a, b} in pairs and {drawer + " Front", door} in pairs
+    assert len(results) == 13
+    for check, count in zip(results[3::3], (0, 0, 1, 1)):
+        assert check["count"] == count and not check["unchecked"] and not check["truncated"], check
+
+    # Replay every reported pair with the CAD kernel, not just bounding boxes.
+    # The return panel of this kitchen folds through 90° as its parent turns 110°.
+    replay = []
+    assert len(pairs) == 21
+    for issue in report["issues"]:
+        for name, value in zip(issue["parts"], issue["at"]):
+            if name == "Corner Door return":
+                replay.append(drive("Corner Door hinge", value * 110 / 90))
+                joint = name + " fold"
+            elif name.endswith(" Front"):
+                joint = name.removesuffix(" Front") + " slide"
+            else:
+                joint = name + " hinge"
+            replay.append(drive(joint, value))
+        replay.append(interference(*issue["parts"]))
+    results = cli(replay, "--in", str(ROOT / "examples" / "kitchen.sc"))
+    checked = [r for r in results if "interferences" in r]
+    assert len(checked) == len(pairs)
+    for check, pair in zip(checked, pairs):
+        assert check["count"] == 1 and not check["unchecked"] and not check["truncated"], check
+        overlap = check["interferences"][0]
+        assert {overlap["a"], overlap["b"]} == pair and overlap["volume_mm3"] > 0, overlap

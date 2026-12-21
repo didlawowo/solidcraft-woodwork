@@ -1532,6 +1532,20 @@ inches as fractions to 1/32. It also:
   box's sides, front and back. A board of your own material has a grain unless the material's
   name says otherwise (MDF, HDF, Isorel, melamine or bilaminé, particleboard, OSB, laminate but not laminated timber, glass, metal), with its
   length along its longest side;
+- checks the sweep of Woodwork doors and drawer fronts against each other, even if
+  the design shows them open. **Save as** refuses collisions, less than 1 mm clearance
+  between moving fronts, incompatible side-mounted slide clearances or drilling, and
+  incomplete checks reported under `fabrication.unchecked`. Leave the filename empty
+  for a diagnostic reply. A pair may only collide when both are open. Check the two
+  positions under `fabrication.issues[].at`, in the order of `parts` and `units`.
+  Move a filler, change the hinge side or limit the opening before trying again.
+  This is a sampled check of rectangular fronts. It can miss contacts between samples
+  and excludes handles, adjacent walls, stationary obstacles and drawer interiors.
+  Side gaps are measured against the cabinet sides. The standard side slide also
+  checks the configured slide thickness and mounting hole heights and spacing.
+  Panel checks cover face holes on Woodwork boards in the cutting layouts. Edge holes
+  are counted separately. Review them, grooves, non-rectangular edges and recesses
+  before machining. A clear check is not a guarantee of tool clearance.
 - warns of doors that hit another cabinet's front (`clashes`, and a `Clash` line in the CSV):
   a door hinged on its cabinet's side swings past 90 degrees (every hinge opening does) in
   front of the next cabinet, so a door or drawer front (an integrated one too) right beside its hinge edge meets it
@@ -1796,7 +1810,7 @@ be drawn on a sheet and is only counted, in the reply's `dxf_edge_holes`; groove
 panel's) are not drawn; at Cut sizes a hole is placed from the part's middle, so up to half the
 banding (1 mm) off toward a banded edge; a square or nearly square part may get its holes
 turned a quarter against its grain, as its length is told from its width by size. A design with more drilled boards than a run's 256
-commands allow gets outlines only for the rest, named in `dxf_holes_skipped`. A sketch's
+commands allow blocks the whole DXF export. Split the job into smaller lots. A sketch's
 **Insert DXF** reads the files back.
 
 For scripts the reply has, beside the rows (a notched side's row also has `note`): `sheets` per material and thickness (`area_m2`,

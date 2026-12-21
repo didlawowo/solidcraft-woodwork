@@ -240,10 +240,10 @@ impl Doc {
     /// Each page's number at its foot, after `title`: `Meuble — page 2 sur 5`.
     fn number(&mut self, title: &str) {
         let n = self.pages.len();
-        for i in 0..n {
+        for (i, page) in self.pages.iter_mut().enumerate() {
             let text = format!("{title} — page {} sur {n}", i + 1);
             let x = W - M - width(&text, 7.5);
-            self.pages[i].extend(text_ops(x, M / 2.0, 7.5, false, GREY, &text));
+            page.extend(text_ops(x, M / 2.0, 7.5, false, GREY, &text));
         }
     }
 }
