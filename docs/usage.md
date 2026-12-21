@@ -1783,7 +1783,10 @@ built): its own components are then the assemblies. Once there are components, o
 assemblies, and every other board is in the carcass. Without components, boards named alike
 (`plateau-g1-…`) make the assemblies, named after what their names share. A long nomenclature
 runs on over pages (*(suite)*), and the drawing goes on a page of its own when the table leaves
-it too little room; with no board outside the assemblies, there is no *Châssis* page.
+it too little room; with no board outside the assemblies, there is no *Châssis* page. An
+assembly whose boards are only side by side, none in contact with another (a row of fronts, a
+pair of doors, none drawn open), gets no page: the *Châssis* page names it with its numbers
+(*Pièces seules, sans éclaté : porte (14, 18)*); with no *Châssis* page, it keeps its own.
 
 The views draw each board as its box in the design, and a board's cut-outs and holes are not
 drawn. A board drawn open at an angle (a door, a flap, a drying rack's frame) is shown closed

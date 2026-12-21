@@ -690,7 +690,8 @@ fn a_long_nomenclature_runs_on_and_no_carcass_means_no_carcass_page() {
     list["parts"] = json!(rows);
     let views: Vec<Value> = (0..43)
         .map(|i| {
-            let z = 40.0 * i as f64;
+            // stacked in contact, so that each set is joined and exploded
+            let z = 19.0 * i as f64;
             let component = if i < 40 { "Rack" } else { "Shelf" };
             json!({"name": format!("Batten {i}"), "min": [0.0, 0.0, z],
                    "max": [400.0 + i as f64, 30.0, z + 19.0], "component": [component]})
