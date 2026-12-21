@@ -367,8 +367,13 @@ pub fn build(cabinet: &Cabinet) {
             false => (z, front_h.clone()),
         };
         let front_h = &front_h;
-        let front_w = format!("{ew} - 2*{ein} - 2*{gap_mm}");
-        let x0 = format!("{ein} + {gap_mm}");
+        let side = if cabinet.shared_reveal && !cabinet.input.inset {
+            format!("({gap_mm}/2)")
+        } else {
+            gap_mm.to_string()
+        };
+        let front_w = format!("{ew} - 2*{ein} - 2*{side}");
+        let x0 = format!("{ein} + {side}");
         // Lying across, in the middle of the front unless the top or the bottom is asked for.
         // A glass front's handle goes in the middle of a rail, clear of the pane: the bottom one
         // when asked, else the top one (auto too; the middle is refused, `input`).

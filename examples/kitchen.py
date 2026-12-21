@@ -2,6 +2,7 @@
 
     python build.py              # first: builds the plugin into dist/
     python examples/kitchen.py [out.sc]
+    python examples/kitchen.py /tmp/gap3.sc --gap-3   # separate model and both audits
 
 An L-shaped kitchen: a tall unit, three base units and three wall units along the back wall,
 a corner cabinet at the right end of both rows, and one more base and wall unit on the return.
@@ -36,6 +37,7 @@ It uses every function of the plugin:
 Everything sits in a Kitchen component; every cabinet is a component inside it, and every door
 and drawer a component inside its cabinet, on a joint. A few are left open.
 """
+import json
 import sys
 from pathlib import Path
 
@@ -43,7 +45,11 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent))
 import build
 
-OUT = Path(sys.argv[1] if len(sys.argv) > 1 else HERE / "kitchen.sc").resolve()
+gap3 = "--gap-3" in sys.argv
+paths = [arg for arg in sys.argv[1:] if arg != "--gap-3"]
+OUT = Path(paths[0] if paths else HERE / ("kitchen-3mm.sc" if gap3 else "kitchen.sc")).resolve()
+if gap3 and OUT == (HERE / "kitchen.sc").resolve():
+    raise SystemExit("Use a separate file for the 3 mm variant")
 WHITE = {"material": "White melamine"}
 FLOOR_UNIT = {**WHITE, "height": 870, "depth": 560, "plinth": 150, "joints": "confirmat", "top": "auto"}
 BASE = {**FLOOR_UNIT, "handles": "pull", "place": "auto"}  # auto: by the selected board, a Side R
@@ -109,6 +115,8 @@ def cabinet(entry, params):
     fronts, labels, handle position, the plinth's height: the same for the whole design, no
     Cabinet field) differs from what they hold, then the cabinet with Plinth Yes or No."""
     params = dict(params)
+    if gap3:
+        params.update(reveal=3, shared_reveal=True)
     wanted = {"joints": params.pop("joints", "dowels"), "fastener_models": "on" if params["name"] in LATE else "off",
               "fronts": params.pop("fronts", "overlay"), "handle_position": params.pop("handle_position", "auto"),
               "labels": "yes" if params.pop("labels", False) else "no"}
@@ -133,6 +141,15 @@ for i, (name, params) in enumerate(FLOOR):
     steps += cabinet("cabinet", {**params, "name": name})
     if name == "Tall":  # the run's visible end
         steps += [select("Tall Side L"), build.plugin(approval, "panel", {"kind": "end"})]
+def checkpoint(batch, fresh=False):
+    args = [] if fresh else ["--in", str(OUT)]
+    return build.cli(batch, *args, "--save", str(OUT))
+
+
+results = []
+if gap3:
+    results.extend(checkpoint(steps, fresh=True))
+    steps = [kitchen]
 for name, left, params in HANGING:
     # Made on the origin, then moved up onto the wall. The plugin grounds a cabinet so that
     # its doors can open, so it is ungrounded for the move.
@@ -144,19 +161,27 @@ for name, left, params in HANGING:
               step("occurrence.ground", occurrence=f"{name}:1", grounded=False),
               step("occurrence.move", occurrence=f"{name}:1", translate=move),
               step("occurrence.ground", occurrence=f"{name}:1", grounded=True)]
+if gap3:
+    results.extend(checkpoint(steps))
+    steps = [kitchen]
 steps += [select(f"{FLOOR[-1][0]} Side R"), *cabinet("cabinet", {**CORNER, "name": "Corner"}),
           select(f"{HANGING[-1][0]} Top"), *cabinet("cabinet", {**WALL_CORNER, "name": "Wall corner"})]
 # The units on the return are made on the origin, then turned a quarter and put at the end of
 # the corner cabinet's return.
 end = BACK - CORNER["return"]
 for name, params, z, like in (("Base 4", RETURN, 0, "Corner"), ("Wall 4", WALL_RETURN, WALL_Z, "Wall corner")):
+    if gap3:
+        results.extend(checkpoint(steps))
+        steps = [kitchen]
+        if name == "Wall 4":
+            params = {**params, "shelves": 3}
     to = {"position": [RIGHT - params["depth"] / 2, end - params["width"] / 2, z], "axis": [0, 0, 1], "angle": "-90 deg"}
     steps += [select(f"{like} Top"), *cabinet("cabinet", {**params, "name": name, "place": "origin"}),
               *([select("Base 4 Side R"), build.plugin(approval, "panel", {"kind": "end"})] if name == "Base 4" else []),
               step("occurrence.ground", occurrence=f"{name}:1", grounded=False),
               step("occurrence.move", occurrence=f"{name}:1", to=to),
               step("occurrence.ground", occurrence=f"{name}:1", grounded=True)]
-results = build.cli(steps, "--save", str(OUT))
+results.extend(checkpoint(steps, fresh=not gap3))
 made = [r["result"] for r in results if isinstance(r, dict) and "bodies" in r.get("result", {})
         and "cabinet" not in r["result"]]  # the cabinets, not the panels
 
@@ -175,15 +200,27 @@ steps += [select("Base 1 Rail front", "Base 2 Rail front", "Base 3 Rail front", 
 # One more shelf in a wall unit that is already hung, has an oak door and is drilled for dowels.
 # The last cabinet made: an Edit rebuilds the history after it, which for Wall 2 ran past the
 # 30 s limit on CI.
-steps += [select("Wall 4 Top"), build.plugin(approval, "edit", {"shelves": 3})]
+if not gap3:
+    steps += [select("Wall 4 Top"), build.plugin(approval, "edit", {"shelves": 3})]
 steps += [step("joint.drive", joint=joint, value=value) for joint, value in OPEN.items()]
 steps += [step("select.clear"), step("component.activate", component="root"),
           # A run draws as many sheets as fit in its 30 s; the next carries on.
-          *[build.plugin(approval, "drawing", {"scope": "all"})] * 4,
+          *[build.plugin(approval, "drawing", {"scope": "all"})] * (0 if gap3 else 4),
           build.plugin(approval, "cutlist")]
 results = build.cli(steps, "--in", str(OUT), "--save", str(OUT))
-assert results[-2]["result"]["remaining"] == [], results[-2]
+if not gap3:
+    assert results[-2]["result"]["remaining"] == [], results[-2]
 cutlist = results[-1]["result"]
+
+if gap3:
+    # Engineering example only. Replace with each fitting's measured pins.
+    pins = {"*": [[35, 22], [28, 43], [12, 10], [7, 12]]}
+    request = build.plugin(approval, "cutlist", {"hinge_paths": json.dumps(pins)})
+    linked = build.cli([request], "--in", str(OUT))[0]["result"]["fabrication"]
+    audit = {"example_pins_mm": pins, "fixed_pivot": cutlist["fabrication"], "four_bar": linked}
+    OUT.with_suffix(".audit.json").write_text(json.dumps(audit, ensure_ascii=False, indent=2), encoding="utf-8")
+    print("Simulation only. See", OUT.with_suffix(".audit.json"))
+    sys.exit(0)
 
 OUT.with_name(OUT.stem + "-cutlist.csv").write_text(cutlist["csv"], encoding="utf-8", newline="\n")
 for sheet in cutlist["sheets"]:

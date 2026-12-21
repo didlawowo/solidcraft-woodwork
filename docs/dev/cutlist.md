@@ -79,6 +79,47 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   over SolidCraft's 16 384-triangle budget for a plugin is refused, and the app then discards
   the whole run (measured on 0.51.2 and 0.53.0), so no fallback in the plugin can rescue it: a
   board denser than about 810 20 mm holes still stops the cut list (#392).
+- `fabrication::inspect` uses `joint.list` and the world planes returned by
+  `model.faces`. Each active named slide or door starts at its measured pose.
+  Sample limits independently every 5 degrees or 20 mm at most, capped at 128
+  intervals per joint. With hinge_paths the target step is 1 degree.
+  For a prescribed door rotation R, solve for translation T by intersecting
+  circles about A−RC and B−RD with radii |A−C| and |B−D|. Select the signed
+  branch through T=0 at closure. Reject unreachable or singular samples.
+  Reconstruct the local basis from the neutral leaf, mirror by joint sign
+  and apply the resulting world offset after the original rotation. See
+  motions[].offsets_mm, including the inherited row for the return.
+  Reproduce the 3 mm variant with
+  `python examples/kitchen.py /tmp/gap3.sc --gap-3` and run the cut list
+  with the example pin set in the usage guide. A return panel follows the same fraction of its parent
+  hinge's travel. The two leaves of that hinge are not checked against one another.
+  `axis_gap_mm` is the minimum over pose pairs of the largest separating-axis gap
+  on the two rectangles and Z. It is a conservative clearance estimate, not the
+  volume of interference. Thresholds are 3 mm between fronts and 0.1 mm for
+  slide mounting, with 0.01 mm numerical tolerance on front and side gaps.
+- `fabrication.slides` gives the two side gaps in world axis order. The
+  side-mounted slide check uses the design's HW parameters. It matches two
+  holes of the expected diameter on each member by pitch and height. It does
+  not check longitudinal offsets or identify a specific hardware catalogue item.
+  The panel check reuses the DXF face coordinates (also on previews) to check
+  rectangular containment, depth and intersecting bores, allowing coaxial
+  counterbores. For edge holes, match world axes at a shared box boundary
+  within 0.1 mm. Allow equal diameters and the 5/7, 8/5 and 9.5/3.5 mm
+  pairs. This does not verify thread engagement or edge drilling depth.
+  Fixed solids use world boxes, refined for panels up to 100 mm high when
+  a top outline is available within the query budget. Cutouts and complex
+  shapes may produce false positives. Handle boxes follow the fixing axes
+  with the same transforms as their fronts.
+  The diagnostic includes `issues` and `unchecked`, warnings in the reply.
+  `fabrication::enforce`, before any write, refuses only `bore` and `bores` issues,
+  `oversize` parts and `off_rules` of reason `thickness`. A failed `model.faces`,
+  `model.edges` or `joint.list` marks the part unchecked (a DXF still stops on its holes').
+  A frame door or drawer front (`<front> stile`) sweeps the box of both stiles, and its own
+  stile, rails and panel or glass are not obstacles. Only Woodwork's boards (`ours`) are read
+  for bores, as the DXF always did. For a DXF, one read per drilled board is kept before the
+  motion checks spend the rest; a slide side not read is unchecked, not a `rail_pattern`.
+  Reproduce with `python build.py kitchen_motion`. The test replays the reported
+  poses in memory with `joint.drive` and `inspect.interference` on the sample.
 - Door clashes (`cutlist::clashes`, #140, the reply's `clashes` and `Clash` CSV lines): a box
   cabinet's edge door (the one nearest a side with `<Side> hinge plate` features) and any other
   cabinet's ` Door`, ` Front` or integrated ` Box front` (its drawer has no `Front`) body within

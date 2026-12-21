@@ -205,7 +205,7 @@ def test_saved_as_dxf(approval):
     with own_profile(folder) as install:
         grant = {"name": "cutlists", "path": str(folder), "read": False, "write": True}
         install["params"]["approve"]["folders"].append(grant)
-        cabinet = plugin(approval, "cabinet", {"shelves": 2, "shelf_pins": True, "doors": 2, "handles": "knob"})
+        cabinet = plugin(approval, "cabinet", {"shelves": 2, "shelf_pins": True, "doors": 2, "handles": "knob", "reveal": 4})
         moved = [{"command": "occurrence.ground", "params": {"occurrence": "Cabinet:1", "grounded": False}},
                  {"command": "occurrence.move", "params": {"occurrence": "Cabinet:1", "translate": [1000, 500, 300]}}]
         # a 10 mm trim, so the 18 mm boards take two sheets and the second DXF is numbered
@@ -391,3 +391,28 @@ def test_a_design_with_a_hundred_bodies_of_your_own_is_listed(approval):
                "corner": [2000 + 20 * n, 0, 0], "name": name, "body_name": name}} for n, name in enumerate(names)]
     listed = cli([plugin(approval, "cabinet", {}), *blocks, plugin(approval, "cutlist")])[-1]["result"]
     assert listed["boards"] > 0 and sorted(listed["left_out"]) == sorted(names), listed["left_out"]
+
+
+def test_front_gap_during_opening_is_a_warning(approval):
+    # A nominal 3 mm reveal leaves only 2.10 mm as both leaves turn 5 degrees.
+    cabinet = plugin(approval, "cabinet", {"doors": 2, "reveal": 3, "handles": "knob"})
+    report = cli([cabinet, plugin(approval, "cutlist")])[-1]["result"]["fabrication"]
+    assert any(v["kind"] == "clearance" for v in report["issues"]), report["issues"]
+
+
+def test_a_notch_in_your_own_board_does_not_block_saving(approval):
+    # Only Woodwork's boards are checked for bores: a cable notch cut with a cylinder on the
+    # edge of a board you drew is not a hole out of its part.
+    folder = ROOT / "dist" / "notched"
+    with own_profile(folder) as install:
+        install["params"]["approve"]["folders"].append(
+            {"name": "cutlists", "path": str(folder), "read": False, "write": True})
+        notched = [{"command": "solid.box", "params": {"length": "800 mm", "width": "400 mm", "height": "19 mm",
+                    "corner": [0, 0, 0], "name": "Desk", "body_name": "Desk"}},
+                   {"command": "solid.cylinder", "params": {"diameter": "60 mm", "height": "19 mm", "base": [400, 400, 0],
+                    "axis": "Z", "operation": "new", "name": "Notch", "body_name": "Notch"}},
+                   {"command": "solid.combine", "params": {"target": "Desk", "tools": ["Notch"], "operation": "cut"}},
+                   {"command": "material.assign", "params": {"bodies": ["Desk"], "material": "Oak"}}]
+        listed = cli([install, *notched, plugin(approval, "cutlist", {"file": "Desk", "format": "csv"})])[-1]["result"]
+        assert listed.get("saved") == "Desk.csv", listed.get("message")
+        assert not any(v["kind"] in ("bore", "bores") for v in listed["fabrication"]["issues"])

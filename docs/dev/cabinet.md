@@ -1,5 +1,7 @@
 # Box cabinet
 
+On overlay boxes, `shared_reveal` halves the lateral end allowances in the door and separate drawer front expressions. It leaves gaps within a unit and vertical allowances unchanged.
+
 Box cabinet builder: the one Cabinet dialog, fronts, drawers, slides, hinges, hardware models, pilasters, joinery at build, plinth, wall mount, Match selected, and build limits.
 
 **One Cabinet dialog for box and corner cabinets:** its `shape` (`box`, `L-shaped`,

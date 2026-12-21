@@ -60,6 +60,7 @@ struct Corner<'a> {
     g: f64,               // the reveal around the doors, and its parameter
     inset: bool,          // the doors inside the opening, the shelves a panel back behind them
     pilasters: bool,      // movable shelves on pilaster strips and clips, not pins (#264)
+    shared_reveal: bool,
     er: String,
     ea: String,
     eb: String,
@@ -189,6 +190,7 @@ pub fn build(p: &Value) -> Result<(Commands, Value), String> {
         g: reveal,
         inset,
         pilasters,
+        shared_reveal: p["shared_reveal"] == true,
         er,
         ea,
         eb,

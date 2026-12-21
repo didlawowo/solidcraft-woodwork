@@ -81,6 +81,11 @@ pub fn build(corner: &Corner, on_return: bool) {
         ),
         false => (z0.clone(), door_h.clone()),
     };
+    let o = if corner.shared_reveal && !corner.inset {
+        format!("({o}/2)")
+    } else {
+        o
+    };
     let screws = fittings::screw_heights(handles, &handle_z);
     // Holes from a door's back face: hinge cups at `cup`, and on the second door the handle
     // screws at `pull`. Both are x and y; `into` is the way into the door, and from the cups

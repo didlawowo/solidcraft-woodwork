@@ -10,6 +10,7 @@ mod cutlist;
 mod drawing;
 mod dxf;
 mod edit;
+mod fabrication;
 mod fittings;
 pub mod fr_ui;
 mod hardware;
@@ -1497,6 +1498,9 @@ pub fn save(entry: &str, params: &Value, result: &mut Value, write: Write) -> Re
             "could not save {name}: {reason}. Saving needs a folder for cut lists, approved when the plugin is installed: install it again and enter a folder, or clear Save as"
         )
     };
+    if cutlist::file_name(entry, params)?.is_some() {
+        fabrication::enforce(result)?;
+    }
     // the boards' boxes for a PDF's views (`pdf::views`), never part of the reply
     let views = (result.as_object_mut()).and_then(|list| list.remove("_views"));
     if let Some(name) = cutlist::file_name(entry, params)? {
@@ -3059,7 +3063,9 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
             // A board of the user's standing at an angle (a door drawn open) is measured by
             // its faces, so that it is listed at its size rather than left out.
             let mut measure = measure;
+            let mut extra_reads = 0;
             for name in cutlist::tilted(&measure, &cutlist::left_out(&measure, &files)) {
+                extra_reads += 2;
                 let faces = run("model.faces", json!({"body": name}));
                 let edges = run("model.edges", json!({"body": name}));
                 if let (Ok(faces), Ok(edges)) = (faces, edges) {
@@ -3196,41 +3202,25 @@ fn entries(entry: &str, params: &Value, stored: &Value, run: Run) -> Result<Valu
                     list["csv"] = json!(text);
                 }
             }
+            // Four original reads plus the worktop and joint list. Turned user
+            // panels may also have required faces and edges before this point.
+            let (budget, dxf_file);
             if params["format"] == "dxf" && cutlist::file_name(entry, params)?.is_some() {
                 // The holes of each drilled board, for the DXF files: one command a board.
                 // ponytail: past the 256-command limit (less what this run used) the rest of
                 // the boards get outlines only, named in `dxf_holes_skipped`.
                 let mut left = 256usize.saturating_sub(4 + local.len());
-                // ponytail: the user's own boards are not among `ours`, so their DXF has an
-                // outline with no holes.
-                let drilled = |name: &str| {
-                    let all = ours["bodies"].as_array().into_iter().flatten();
-                    all.into_iter().any(|b| {
-                        b["name"] == name && b["face_types"]["cylinder"].as_u64() > Some(0)
-                    })
-                };
-                let (mut into_edge, mut skipped) = (0, Vec::new());
-                let layouts = list["layouts"].as_array_mut().into_iter().flatten();
-                for part in layouts.flat_map(|l| l["parts"].as_array_mut().into_iter().flatten()) {
-                    let name = part["part"].as_str().unwrap_or_default().to_string();
-                    if !drilled(&name) {
-                        continue;
-                    }
-                    if left == 0 {
-                        skipped.push(name);
-                        continue;
-                    }
-                    left -= 1;
-                    let faces = run("model.faces", json!({"body": name}))?;
-                    let (holes, edge) = dxf::holes(&faces, part);
-                    part["holes"] = json!(holes);
-                    into_edge += edge;
-                }
-                list["dxf_edge_holes"] = json!(into_edge);
-                if !skipped.is_empty() {
-                    list["dxf_holes_skipped"] = json!(skipped);
-                }
+                left = left.saturating_sub(2 + extra_reads);
+                (budget, dxf_file) = (left, true);
+            } else {
+                (budget, dxf_file) = (
+                    256usize.saturating_sub(6 + local.len() + extra_reads),
+                    false,
+                );
             }
+            fabrication::inspect(
+                &mut list, &measure, &ours, &design, run, budget, dxf_file, params,
+            )?;
             Ok(list)
         }
         "drawing" => {
