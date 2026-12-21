@@ -1707,7 +1707,8 @@ biggest of its boards there.
 When the design keeps its boards in components (a *Tiroirs*, a *Séchoir*, an *Étagère haute*
 placed in the furniture), each component of three numbered boards or more is an assembly. The
 views then run: *Façades*, the furniture closed and seen square on, each front (a board at the
-front, no thicker than 30 mm, wider and taller than 100 mm) with its number where it hangs;
+front, no thicker than 30 mm, wider and taller than 100 mm) with its number where it hangs,
+on every front even when two share a row (a pair of doors);
 *Châssis*, the boards outside the assemblies alone, exploded; then a page per assembly, under
 the component's whole name. Each of these pages opens with its nomenclature (N°, how many of
 its boards, their names, the row's length × width × thickness and material) and draws its
