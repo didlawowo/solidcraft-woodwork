@@ -135,7 +135,8 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   boards inside its boxes in the design; at least `DETAIL_BOARDS` of them, up to `DETAILS`
   details. Its boards lose their bubbles on the exploded view, framed there, and are drawn on
   a page after it, exploded among themselves by `DETAIL_EXPLODE`. `views::one_each` keeps one
-  bubble per number on a drawing, the biggest board's. The entry asks `component.list` with
+  bubble per number on a drawing, the biggest board's; the *Façades* page instead gives each
+  front its own, so a pair of doors of one row shows the number twice. The entry asks `component.list` with
   the bodies' names and `views::of` sets each view's `component`, the path of its components from
   the top one down to the one holding it (`owners`); `assemblies` makes one assembly per
   component of `ASSEMBLY_BOARDS` numbered boards or more that leaves at least as many outside

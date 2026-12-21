@@ -1760,7 +1760,12 @@ fn fronts_page(boards: &[Board], title: &str, tables: &[String]) -> Option<Vec<u
     ));
     let drawn = draw(boards, &FRONT, frame, scale, true);
     ops.extend(&drawn.ops);
-    bubbles(&mut ops, &one_each(&drawn, boards, |i| front(&boards[i])));
+    // every front its bubble: two doors of one row are two doors to find on the furniture
+    let anchors: Vec<(f64, f64, String)> = (drawn.centres.iter())
+        .filter(|c| front(&boards[c.3]))
+        .map(|c| (c.0, c.1, c.2.to_string()))
+        .collect();
+    bubbles(&mut ops, &anchors);
     Some(ops)
 }
 
@@ -2011,6 +2016,17 @@ mod tests {
             json!(["Tiroirs", "tiroir-1"])
         );
         assert_eq!(owners(&Value::Null), HashMap::new());
+    }
+
+    #[test]
+    fn every_front_of_a_row_carries_its_number() {
+        let door = |x: f64| Board {
+            num: Some(7),
+            ..board([x, 0.0, 0.0], [x + 300.0, 19.0, 700.0], false)
+        };
+        let ops = fronts_page(&[door(0.0), door(310.0)], "t", &[]).unwrap_or_default();
+        let bubble = b"BT /F2 7.5 Tf";
+        assert_eq!(ops.windows(bubble.len()).filter(|w| w == bubble).count(), 2);
     }
 
     #[test]
