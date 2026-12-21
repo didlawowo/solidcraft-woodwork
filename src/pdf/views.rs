@@ -1869,6 +1869,30 @@ fn fronts_page(boards: &[Board], title: &str, tables: &[String]) -> Option<Vec<u
 /// with its nomenclature, then a page for each assembly: exploded on its own, as big as the
 /// page lets it, numbered, with its nomenclature and how many identical copies the design has.
 #[allow(clippy::too_many_arguments)]
+/// Whether two boards are joined: in contact (within `CONTACT` on every axis) along a face, or
+/// one into the other, not merely side by side across a gap.
+fn joined(a: &Board, b: &Board) -> bool {
+    let gaps = [0, 1, 2].map(|k| (b.lo[k] - a.hi[k]).max(a.lo[k] - b.hi[k]));
+    gaps.iter().all(|&g| g <= CONTACT) && gaps.iter().filter(|&&g| g < -CONTACT).count() >= 2
+}
+const CONTACT: f64 = 0.5;
+
+/// Whether an assembly is boards apart, none joined to another (a row of fronts, doors, loose
+/// battens): nothing to show by exploding it. Never with a board drawn turned, whose box is not
+/// where it stands.
+fn loose(boards: &[Board], set: &[usize]) -> bool {
+    if set.iter().any(|&i| boards[i].axes.is_some()) {
+        return false;
+    }
+    let pairs = set
+        .iter()
+        .enumerate()
+        .flat_map(|(k, &i)| set[k + 1..].iter().map(move |&j| (i, j)));
+    !pairs
+        .into_iter()
+        .any(|(i, j)| joined(&boards[i], &boards[j]))
+}
+
 fn assembly_pages(
     boards: &[Board],
     groups: &[Assembly],
@@ -1887,6 +1911,23 @@ fn assembly_pages(
     let carcass: Vec<usize> = (0..boards.len())
         .filter(|&i| boards[i].num.is_some() && !grouped(i))
         .collect();
+    // boards apart get no exploded view, only a word in the carcass's note (so not without a
+    // carcass)
+    let (groups, apart_only): (Vec<&Assembly>, Vec<&Assembly>) = (groups.iter())
+        .partition(|g| carcass.is_empty() || !g.copies.iter().all(|c| loose(boards, c)));
+    let alone: Vec<String> = (apart_only.iter())
+        .map(|g| {
+            let mut nums: Vec<usize> = g.boards.iter().filter_map(|&i| boards[i].num).collect();
+            nums.sort_unstable();
+            nums.dedup();
+            let nums: Vec<String> = nums.iter().map(usize::to_string).collect();
+            format!("{} ({})", g.name, nums.join(", "))
+        })
+        .collect();
+    let alone = match alone.is_empty() {
+        true => String::new(),
+        false => format!(" Pièces seules, sans éclaté : {}.", alone.join(", ")),
+    };
     let sets: Vec<Vec<Vec<u8>>> = (groups.iter())
         .map(|group| {
             let copies = match group.copies.len() {
@@ -1922,10 +1963,16 @@ fn assembly_pages(
                 text
             })
             .collect();
+        let pages = match listed.is_empty() {
+            true => String::new(),
+            false => format!(
+                " Les ensembles ont chacun leur page : {}.",
+                listed.join(", ")
+            ),
+        };
         let note = format!(
             "Le châssis seul, éclaté : chaque pièce porte le numéro de sa ligne dans la liste de \
-             débit (colonne N°). Les ensembles ont chacun leur page : {}.",
-            listed.join(", ")
+             débit (colonne N°).{pages}{alone}"
         );
         carcass_pages = set_pages(
             boards,
@@ -2096,6 +2143,19 @@ mod tests {
         };
         assert!(written([546.0, 540.0, 10.0]));
         assert!(!written([546.0, 40.0, 10.0]));
+    }
+
+    #[test]
+    fn boards_apart_are_loose_boards_in_contact_are_not() {
+        let door = |x: f64| board([x, 0.0, 0.0], [x + 400.0, 19.0, 700.0], false);
+        assert!(loose(&[door(0.0), door(403.0)], &[0, 1]));
+        let shelf = board([0.0, 19.0, 0.0], [400.0, 500.0, 19.0], false);
+        assert!(!loose(&[door(0.0), shelf], &[0, 1]));
+        let open = Board {
+            axes: Some([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]),
+            ..door(0.0)
+        };
+        assert!(!loose(&[open, door(403.0)], &[0, 1]));
     }
 
     fn board(lo: [f64; 3], hi: [f64; 3], drawer: bool) -> Board {

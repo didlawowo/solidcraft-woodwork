@@ -160,7 +160,9 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
   of each board where `draw` found room (`Drawn::wide`: between `SIZES_TOP` and `SIZES_FOOT`
   under the anchor, the widest of `SIZES_ROOM`, its middle on the anchor's face in sight, its
   ends there or on no board), but not where another number stands, and `bubbles_clear_of`
-  keeps the numbers off the sizes written.
+  keeps the numbers off the sizes written. An assembly `loose` (no two of its boards `joined`: within
+  `CONTACT` on every axis and overlapping on two, none turned) gets no pages, only its name and
+  numbers in the carcass's note; with no carcass it keeps them.
 - DXF (`dxf::holes`): `model.faces` answers in world coordinates, also for a moved cabinet, a
   door in its sub-component and an open door, so a board's own axes are taken from its flat
   faces (the biggest is the thickness), not from the bounding box. Face areas are of the
