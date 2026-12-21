@@ -1200,10 +1200,7 @@ pub type OffRule = (String, i64, Vec<usize>, usize, &'static str, Vec<f64>);
 /// generic rule: worked in more than two thicknesses, or in a thickness of the design that one or
 /// two boards alone have. One entry per material and thickness: (material, thickness, rows,
 /// pieces, reason, the thicknesses allowed).
-pub fn off_rules(
-    boards: &[(String, i64, usize)],
-    allowed: &[(String, Vec<f64>)],
-) -> Vec<OffRule> {
+pub fn off_rules(boards: &[(String, i64, usize)], allowed: &[(String, Vec<f64>)]) -> Vec<OffRule> {
     let mut groups: BTreeMap<(String, i64), (Vec<usize>, usize)> = BTreeMap::new();
     for (material, t, row) in boards {
         let group = groups.entry((material.clone(), *t)).or_default();
@@ -1950,7 +1947,10 @@ Worktop stock,Thickness (mm),Length (mm),Count
     if !off_rules.is_empty() {
         let off: Vec<String> = (off_rules.iter())
             .map(|o| {
-                let t = o["thickness"].to_string().trim_matches('"').to_string();
+                let t = match &o["thickness"] {
+                    Value::Number(n) => format!("{} {units}", n.as_f64().unwrap_or_default()),
+                    t => t.as_str().unwrap_or_default().to_string(),
+                };
                 format!("{} {t}", o["material"].as_str().unwrap_or_default())
             })
             .collect();

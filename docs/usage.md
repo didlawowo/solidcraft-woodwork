@@ -1657,6 +1657,18 @@ Until the settings say otherwise the field holds a ready list (`cutlist::DEFAULT
 melamine = 2800x2070`, edited there as any other; that list names materials a design need not
 have, and is not told.
 
+**Thicknesses by material** (*Épaisseurs par matériau*) holds the thicknesses your shop works
+each material in, as `material = 19` or `material = 10, 19` in mm, separated by `;`. The cut
+list checks the boards laid out on sheets against it: a board of a named material in another
+thickness is *to check*. A material it does not name, or every material when the field is empty,
+goes by a general rule: a material in more than two thicknesses, and a thickness only one or two
+boards of the design have. The reply lists them under `off_rules` (material, thickness, rows,
+pieces, part names, `reason` `thickness`, `thicknesses` or `few`, and `allowed_mm`), the message
+names them, and the PDF says so at its head and lists them in a table « À vérifier » under the
+parts. Boards you supply or cut by hand, worktops and timber bought to length are not checked.
+Until the settings say otherwise the field holds the list `cutlist::DEFAULT_THICKNESSES`:
+`Épicéa 3 plis = 19; Mélaminé blanc = 10, 19; Médium = 10, 19; Medium décor chêne = 19`.
+
 Among Woodwork's own boards, one whose name contains `Worktop` in oak or another
 material that is not a sheet material is not sheet stock: it
 is left out of the layouts and the sheets, and listed as bought to length (the reply's `worktops`, and a table "Plans de travail,
