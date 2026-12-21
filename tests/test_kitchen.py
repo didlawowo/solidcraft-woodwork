@@ -1,8 +1,23 @@
 """The sample kitchen: a whole design, where things go wrong that a cabinet or two do not show."""
+import csv
 import subprocess
 import sys
 
 from helpers import *
+
+
+def cutting_rows(path):
+    # Identical panels may be returned in a different order after a rebuild.
+    # Keep duplicates, the quantities, and the stock, banding and clash lines.
+    rows = []
+    with path.open(encoding="utf-8", newline="") as stream:
+        for row in csv.reader(stream):
+            if len(row) == 8 and row[0].isdigit():
+                names = row.pop().split(", ")
+                assert len(names) == int(row[0]), row
+                row.extend(sorted(names))
+            rows.append(row)
+    return sorted(rows)
 
 
 def test_the_kitchen_builds_and_survives_a_rebuild(approval):
@@ -11,6 +26,9 @@ def test_the_kitchen_builds_and_survives_a_rebuild(approval):
     # drilled with solid.hole did not survive that in a design this size: joints cut cylinders.
     out = ROOT / "dist" / "kitchen-test.sc"
     subprocess.run([sys.executable, str(ROOT / "examples" / "kitchen.py"), str(out)], check=True, stdout=subprocess.DEVNULL)
+    actual = cutting_rows(out.with_name(out.stem + "-cutlist.csv"))
+    expected = cutting_rows(ROOT / "examples" / "kitchen-cutlist.csv")
+    assert actual == expected, [(a, b) for a, b in zip(actual, expected) if a != b][:3] or (len(actual), len(expected))
     results = cli([{"command": "component.delete", "params": {"component": "Base 2"}}, MEASURE], "--in", str(out))
     box = boxes(results[1])
     assert "Base 2 Top" not in box and len([n for n in box if n.startswith("Wall 4 Shelf")]) == 3, sorted(box)

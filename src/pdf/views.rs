@@ -2035,11 +2035,10 @@ fn assembly_pages(
     let mut carcass_pages: Vec<Vec<u8>> = Vec::new();
     let mut count = usize::from(!carcass.is_empty());
     for _ in 0..3 {
-        let mut at = first + count;
         // each page with the assemblies it starts, an assembly over pages named on its first
         let mut listed: Vec<String> = Vec::new();
         let mut named: Vec<usize> = Vec::new();
-        for (_, on) in &packed {
+        for (at, (_, on)) in (first + count..).zip(&packed) {
             let fresh: Vec<&str> = (on.iter())
                 .filter(|g| !named.contains(g))
                 .map(|&g| groups[g].name.as_str())
@@ -2048,7 +2047,6 @@ fn assembly_pages(
                 listed.push(format!("page {at} : {}", fresh.join(", ")));
             }
             named.extend(on);
-            at += 1;
         }
         let note = format!(
             "Le châssis seul, éclaté : chaque pièce porte le numéro de sa ligne dans la liste de \

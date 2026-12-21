@@ -1974,3 +1974,186 @@ fn the_cut_list_names_the_boards_outside_the_shops_thicknesses() {
     .unwrap_err();
     assert!(error.contains("Thicknesses by material"), "{error}");
 }
+
+// Ten measured bodies per unit. Expected finished dimensions are in cutting order,
+// independent of the world axes of the boxes.
+fn kitchen(units: usize) -> (Value, BTreeMap<String, (&'static str, [i32; 3])>) {
+    let mut bodies = Vec::new();
+    let mut expected = BTreeMap::new();
+    for i in 0..units {
+        let w = [600, 450, 800, 900][i % 4];
+        let inner = w - 36;
+        let door = (w - 6) / 2;
+        let mut add = |label: &str,
+                       material: &'static str,
+                       [x, y, z]: [i32; 3],
+                       [a, b, c]: [i32; 3],
+                       size| {
+            let name = format!("Base {} {label}", i + 1);
+            let x = x + (i as i32 % 10) * 950;
+            let y = y + (i as i32 / 10) * 1000;
+            bodies.push(json!({"name": name, "material":material, "bbox":{"min":[x,y,z], "max":[x+a,y+b,z+c]}}));
+            expected.insert(name, (material, size));
+        };
+        for (side, x) in [("Side L", 0), ("Side R", w - 18)] {
+            add(side, "MDF", [x, 0, 0], [18, 560, 720], [720, 560, 18]);
+        }
+        for (label, z) in [
+            ("Top", 702),
+            ("Bottom", 0),
+            ("Shelf 1", 180),
+            ("Shelf 2", 360),
+            ("Shelf 3", 540),
+        ] {
+            add(
+                label,
+                "MDF",
+                [18, 0, z],
+                [inner, 540, 18],
+                [inner.max(540), inner.min(540), 18],
+            );
+        }
+        add(
+            "Back",
+            "MDF",
+            [18, 554, 18],
+            [inner, 6, 684],
+            [inner.max(684), inner.min(684), 6],
+        );
+        for (label, x) in [("Door L", 2), ("Door R", door + 4)] {
+            add(label, "Oak", [x, -18, 2], [door, 18, 716], [716, door, 18]);
+        }
+    }
+    (json!({"bodies":bodies}), expected)
+}
+
+fn kitchen_list(measure: &Value) -> Value {
+    cutlist(
+        measure,
+        &BTreeMap::new(),
+        false,
+        &json!({"sheet":"2440x1220","trim":10,"kerf":3}),
+    )
+    .unwrap()
+}
+
+#[test]
+fn kitchen_cutting_contract() {
+    for (units, limits) in [(2, [1, 2, 1]), (10, [2, 11, 2]), (50, [11, 56, 10])] {
+        let (measure, mut expected) = kitchen(units);
+        let list = kitchen_list(&measure);
+        let rows = list["parts"].as_array().unwrap();
+        let layouts = list["layouts"].as_array().unwrap();
+        if units == 2 {
+            assert_eq!(
+                list["csv"],
+                include_str!("../../tests/fixtures/kitchen.csv")
+            );
+        }
+        let stock = list["sheets"].as_array().unwrap();
+        assert_eq!(stock.len(), 3);
+        for ((material, thickness), limit) in [("MDF", 6.), ("MDF", 18.), ("Oak", 18.)]
+            .into_iter()
+            .zip(limits)
+        {
+            let matches = |s: &&Value| s["material"] == material && s["thickness"] == thickness;
+            let count = layouts.iter().filter(matches).count();
+            assert!(
+                count > 0 && count <= limit,
+                "{units} units: {count} sheets of {material} {thickness} mm, limit {limit}"
+            );
+            assert_eq!(stock.iter().find(matches).unwrap()["sheets"], count);
+        }
+        assert_eq!(list["boards"], units * 10);
+        assert_eq!(list["oversize"], json!([]));
+        let mut names = BTreeSet::new();
+        for row in rows {
+            let parts = row["parts"].as_array().unwrap();
+            assert_eq!(row["qty"], parts.len());
+            for n in parts {
+                assert!(names.insert(n.as_str().unwrap()));
+            }
+        }
+        assert_eq!(names.len(), expected.len());
+        for sheet in layouts {
+            assert_eq!(sheet["size"], json!([2440.0, 1220.0]));
+            let parts = sheet["parts"].as_array().unwrap();
+            for (i, p) in parts.iter().enumerate() {
+                let name = p["part"].as_str().unwrap();
+                let (material, [l, w, t]) = expected
+                    .remove(name)
+                    .unwrap_or_else(|| panic!("unexpected or duplicate {name}"));
+                let row = &rows[p["row"].as_u64().unwrap() as usize];
+                assert!(
+                    row["parts"].as_array().unwrap().contains(&p["part"]),
+                    "{name}"
+                );
+                for entry in [row, sheet] {
+                    assert_eq!(entry["material"], material, "{name}");
+                    assert_eq!(entry["thickness"], t as f64, "{name}");
+                }
+                assert_eq!(row["length"], l as f64, "{name}");
+                assert_eq!(row["width"], w as f64, "{name}");
+                assert_eq!(row["grain"], material == "Oak");
+                let rotated = p["rotated"].as_bool().unwrap();
+                assert!(!rotated || material != "Oak");
+                let [x, y, a, b] = ["x", "y", "w", "h"].map(|k| p[k].as_f64().unwrap());
+                assert_eq!(
+                    [a, b],
+                    if rotated {
+                        [w as f64, l as f64]
+                    } else {
+                        [l as f64, w as f64]
+                    }
+                );
+                assert!(
+                    x >= 10. && y >= 10. && x + a <= 2430. && y + b <= 1210.,
+                    "{name}"
+                );
+                for other in &parts[..i] {
+                    let [u, v, c, d] = ["x", "y", "w", "h"].map(|k| other[k].as_f64().unwrap());
+                    assert!(
+                        x + a + 3. <= u || u + c + 3. <= x || y + b + 3. <= v || v + d + 3. <= y,
+                        "{name} / {}",
+                        other["part"]
+                    );
+                }
+            }
+        }
+        assert!(expected.is_empty(), "{expected:?}");
+    }
+}
+
+#[test]
+#[ignore = "timings depend on the host; run with --release --ignored --nocapture"]
+fn kitchen_benchmark() {
+    fn median<T>(run: impl Fn() -> T) -> f64 {
+        std::hint::black_box(run());
+        let mut times = [0.; 9];
+        for t in &mut times {
+            let start = std::time::Instant::now();
+            let result = std::hint::black_box(run());
+            *t = start.elapsed().as_secs_f64() * 1000.;
+            drop(result);
+        }
+        times.sort_by(f64::total_cmp);
+        times[4]
+    }
+    println!("boards,sheets,cutlist_with_nesting_ms,pdf_ms,pdf_bytes");
+    for units in [2, 10, 50] {
+        let (measure, _) = kitchen(units);
+        let mut list = kitchen_list(&measure);
+        list["_views"] = crate::pdf::views::of(&measure["bodies"], &Value::Null);
+        let render = || crate::pdf::render(&list, "Kitchen", true);
+        let pdf = render();
+        assert!(pdf.starts_with(b"%PDF-") && pdf.ends_with(b"%%EOF\n"));
+        let cut = median(|| kitchen_list(&measure));
+        let draw = median(render);
+        println!(
+            "{},{},{cut:.3},{draw:.3},{}",
+            units * 10,
+            list["layouts"].as_array().unwrap().len(),
+            pdf.len()
+        );
+    }
+}

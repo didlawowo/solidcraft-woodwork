@@ -182,3 +182,38 @@ Cut list, edge banding and grain, door clashes, hardware list, cutting layouts, 
 
 Cut list is a `"job": true` entry, so its dialog has no Preview: a preview runs without folder
 grants and could only show the refused write (`docs/dev/plugin-platform.md`, Files).
+
+## Kitchen regression checks and timings
+
+Run `cargo test --locked --lib kitchen_cutting_contract` before comparing timings.
+The test uses synthetic measured boxes, ten boards per cabinet, widths cycling through
+600, 450, 800 and 900 mm. It checks finished dimensions, quantities, names, grain,
+material, thickness, sheet assignments, 10 mm trim and 3 mm kerf. The two-unit CSV
+also pins banding and its totals. Stock limits from develop at 249eb84, for 2440 × 1220 mm:
+
+| Boards | MDF 6 mm | MDF 18 mm | Oak 18 mm |
+| ---: | ---: | ---: | ---: |
+| 20 | 1 | 2 | 1 |
+| 100 | 2 | 11 | 2 |
+| 500 | 11 | 56 | 10 |
+
+A better layout can use fewer sheets. Review any increase per stock type against the
+old layout before changing a limit. Never refresh the reference CSV just to pass a test.
+Run `python build.py kitchen` to rebuild the L-shaped example with SolidCraft and compare
+its exported rows with `examples/kitchen-cutlist.csv`. The comparison ignores row order
+and the order of identical parts. Existing clash warnings remain part of the reference.
+A passing comparison does not certify that a design is ready for machining.
+
+For native timings, run this command on both revisions with the same toolchain, machine
+and power settings, without other builds running:
+
+```sh
+cargo test --locked --release --lib kitchen_benchmark -- --ignored --nocapture
+```
+
+Each column in milliseconds is the median of nine runs after one warm-up. The first
+covers the cut list including nesting and CSV. The second renders the PDF with views
+and layouts from the prepared list. Input construction, CAD operations, WebAssembly
+overhead and disk writes are outside both timers. Compare the same board counts and
+report time saved as 100 × (old − new) / old. Repeat close results before drawing
+conclusions. The timing test is opt-in to keep CI independent of runner load.
